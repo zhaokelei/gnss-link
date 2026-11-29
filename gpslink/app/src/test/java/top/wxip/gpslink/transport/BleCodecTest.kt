@@ -96,4 +96,15 @@ class BleCodecTest {
     fun `空数据不产生分片`() {
         assertTrue(BleCodec.fragment(ByteArray(0), 1, 20).isEmpty())
     }
+
+    @Test
+    fun `长期不齐的分片会被计入丢弃`() {
+        // 模拟对端每帧只发出第一片就换下一帧：分片永远拼不齐，最终整批被清掉
+        val reassembler = BleCodec.Reassembler()
+        for (frameId in 0 until 10) {
+            val lonely = byteArrayOf(frameId.toByte(), 0, 3, 1, 2, 3)
+            assertNull(reassembler.accept(lonely))
+        }
+        assertTrue("应当统计到被丢弃的帧", reassembler.droppedFrames > 0)
+    }
 }

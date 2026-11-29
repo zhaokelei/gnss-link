@@ -60,6 +60,10 @@ object BleCodec {
 
         private val frames = HashMap<Int, HashMap<Int, ByteArray>>()
 
+        /** 因分片长期不齐被整批丢弃的帧数，用于诊断对端是否在"发一半就换帧" */
+        var droppedFrames = 0
+            private set
+
         /** 喂一片，收齐返回完整帧，否则 null */
         fun accept(packet: ByteArray): ByteArray? {
             if (packet.size <= HEADER) return null
@@ -77,7 +81,10 @@ object BleCodec {
 
             if (bucket.size < total) {
                 // 对端丢片时这里会堆积，只保留最近几帧
-                if (frames.size > MAX_FRAMES) frames.clear()
+                if (frames.size > MAX_FRAMES) {
+                    droppedFrames += frames.size
+                    frames.clear()
+                }
                 return null
             }
 

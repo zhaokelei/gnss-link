@@ -104,6 +104,21 @@ class BleServer(
     var connected = false
         private set
 
+    /** 收到的下行分片总数，用于诊断"到底有没有数据进来" */
+    @Volatile
+    var packetCount = 0L
+        private set
+
+    /** 成功拼成完整帧的数量 */
+    @Volatile
+    var frameCount = 0L
+        private set
+
+    /** 拼帧失败（分片不齐被丢弃）的次数：>0 说明对端分片被新帧顶掉了 */
+    @Volatile
+    var droppedFrames = 0L
+        private set
+
     fun start() {
         if (running) return
 
@@ -313,12 +328,17 @@ class BleServer(
                 reply(device, requestId, BluetoothGatt.GATT_SUCCESS)
             }
             if (characteristic.uuid != Protocol.BLE_DOWNLINK) return
+            packetCount++
             val frame = try {
                 reassembler.accept(value)
             } catch (t: Throwable) {
                 Log.w(TAG, "分片重组失败", t)
                 null
-            } ?: return
+            } ?: run {
+                droppedFrames = reassembler.droppedFrames.toLong()
+                return
+            }
+            frameCount++
 
             val line = String(frame, Charsets.UTF_8).trim()
             if (line.isEmpty()) return

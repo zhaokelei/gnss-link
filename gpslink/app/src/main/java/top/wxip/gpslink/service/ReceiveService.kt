@@ -228,6 +228,9 @@ class ReceiveService : Service() {
 
     private var warnedLocStall = false
 
+    /** 静默提示的节流时间戳，避免同一问题反复刷日志 */
+    private var lastStallWarnAt = 0L
+
     @Volatile
     private var lastPeerAddr: String = ""
     private var lastError = ""
@@ -828,7 +831,12 @@ class ReceiveService : Service() {
                 if (fixedPlace == null && lastLocAt > 0 && locSilentMs > 4000) {
                     if (!warnedLocStall) {
                         warnedLocStall = true
-                        LinkBus.log("${locSilentMs / 1000} 秒没有新的定位帧，已请求发送端补发")
+                        // 同一个问题两分钟内只提一次，避免刷屏
+                        val nowWarn = System.currentTimeMillis()
+                        if (nowWarn - lastStallWarnAt > 120_000) {
+                            lastStallWarnAt = nowWarn
+                            LinkBus.log(stallReason(locSilentMs))
+                        }
                     }
                     out.post {
                         sendToPeer(JSONObject().apply {
@@ -1203,6 +1211,30 @@ class ReceiveService : Service() {
     }
 
     /** 蓝牙链路上来的一行 JSON */
+    /**
+     * 定位帧静默的真实原因。
+     *
+     * 之前统一写"已请求发送端补发"，但 iOS 端收到心跳只计数、不补发，
+     * 这句话会让人以为马上会恢复。这里按实际收到的数据量分三种情况说清楚。
+     */
+    private fun stallReason(silentMs: Long): String {
+        val sec = silentMs / 1000
+        if (link != "ble") return "$sec 秒没有新的定位帧，已请求发送端补发"
+
+        val b = ble ?: return "$sec 秒没有新的定位帧"
+        return when {
+            b.packetCount == 0L ->
+                "$sec 秒没有定位帧：蓝牙链路正常但没有数据发来，发送端在室内或信号弱时通常拿不到定位结果"
+
+            b.droppedFrames > 0L ->
+                "$sec 秒没有定位帧：收到 ${b.packetCount} 个分片但只拼成 ${b.frameCount} 帧，" +
+                    "有 ${b.droppedFrames} 帧因分片不齐被丢弃，通常是信号弱导致发送端的上一个帧还没发完就被新帧替换"
+
+            else ->
+                "$sec 秒没有定位帧：已收到 ${b.packetCount} 个分片、拼成 ${b.frameCount} 帧，等待发送端的新定位"
+        }
+    }
+
     private fun handleBtLine(text: String) {
         val o = parse(text) ?: return
         handleMessage(o, null, 0) { body ->
