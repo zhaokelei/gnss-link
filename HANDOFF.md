@@ -79,6 +79,7 @@ gnss-link/
 | `transport/BtSender.kt` / `BtReceiver.kt` | 蓝牙 RFCOMM（只能在 Android 之间用） |
 | `transport/BleServer.kt` | **BLE GATT server + 广播**，给 iPhone 当接收端。iOS 没有 RFCOMM，只能走这条 |
 | `transport/BleCodec.kt` | BLE 分片编解码（纯逻辑，可单测）。每包 3 字节头 `[frameId][index][total]` |
+| `transport/BleClient.kt` | **BLE GATT client**，安卓作为发送端时主动扫描并连接 iOS 接收端。与 BleServer 角色相反，不能复用 |
 | `ui/SatelliteSkyView.kt` | 卫星圆盘自绘（方位 + 高度角） |
 | `ui/SatelliteBarsView.kt` | 信号柱自绘（按行绘制，**自管测量高度**） |
 | `ui/OverlayHud.kt` | 保活悬浮小胶囊（可拖动，仅后台显示） |
@@ -379,6 +380,8 @@ curl -X POST -H "Authorization: token <PAT>" \
 | 1.3.8 | 扫码连接；预设坐标持续注入；界面重做；多屏 dp 分档与横屏双栏；卫星星座补全 |
 | 1.3.9 | 局域网双向发现与地址优选；修复接收端帧数停在 1 帧；心跳触发补发；清理网页桥接遗留 |
 | 1.3.10 | 新增 BLE 接收通道（iPhone 当发送端）；链路改三选一并自动回退 |
+| 1.3.11 | BLE 静默提示按真实原因说明，不再谎报补发 |
+| 1.3.12 | 发送端新增 BLE（安卓 → iPhone 接收端）；补 BLUETOOTH_SCAN |
 
 
 ## 15. 凭据与环境速查

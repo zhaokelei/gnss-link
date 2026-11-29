@@ -419,6 +419,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<Button>(R.id.stop).text = if (receive) "停止接收" else "停止共享"
         findViewById<TextView>(R.id.link_peer).text =
             if (receive) "另一台手机" else "另一台设备"
+        applyModeUi(currentLink())
     }
 
     /** 链路三态：udp / rfcomm / ble。只有 RFCOMM 需要选对端设备 */
@@ -431,12 +432,20 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             "ble" -> "蓝牙 BLE（iPhone 可连）"
             else -> "UDP / " + findViewById<EditText>(R.id.port).text.toString()
         }
+        val receiving = uiRole == "receiver"
         findViewById<TextView>(R.id.link_hint).text = when (link) {
-            "ble" -> if (Build.VERSION.SDK_INT < BleServer.MIN_SDK)
-                "本机系统低于 Android 5.0，不支持 BLE，启动时会自动改用安卓蓝牙。"
+            "ble" -> when {
+                Build.VERSION.SDK_INT < BleServer.MIN_SDK ->
+                    "本机系统低于 Android 5.0，不支持 BLE，启动时会自动改用安卓蓝牙。"
+                receiving ->
+                    "iPhone 打开发送端后能搜到 GNSSLink，选中即可；安卓手机也能当发送端连进来。"
+                else ->
+                    "iPhone 打开接收端后会自动连上这台手机，不用选设备。"
+            }
+            "rfcomm" -> if (receiving)
+                "只能和安卓发送端互连，iPhone 连不上。"
             else
-                "iPhone 打开发送端后能搜到 GNSSLink，选中即可；安卓手机也能当发送端连进来。"
-            "rfcomm" -> "只能和安卓接收端互连，iPhone 连不上。"
+                "需要先在下面选一台已配对的安卓接收端。"
             else -> "同一 Wi-Fi 下延迟最低，两端填相同房间码。"
         }
     }
@@ -1130,17 +1139,14 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 this, cfg.port, cfg.sid, Prefs.loadInject(this), Prefs.loadLink(this), cfg.host
             )
         } else {
-            // 发送端只有 UDP / RFCOMM 两种：iPhone 只能当发送端，
-            // 所以安卓作为发送端时选 BLE 就自动纠正成 RFCOMM，不让用户卡在这里
-            if (Prefs.loadLink(this) == "ble") {
-                Prefs.saveLink(this, "rfcomm")
-                useBt = true
-                Prefs.saveUseBt(this, true)
-                LinkBus.log("发送端不支持通用蓝牙，已自动改用蓝牙（安卓）")
-                publishConfig()
+            // RFCOMM 需要先选对端设备；BLE 是自动扫描连接，不需要选
+            if (Prefs.loadLink(this) == "rfcomm" && btMac.isBlank()) {
+                toast("请先在设置中选择蓝牙接收设备")
+                return
             }
-            if (useBt && btMac.isBlank()) { toast("请先在设置中选择蓝牙接收设备"); return }
-            SendService.start(this, cfg.host, cfg.port, cfg.sid, cfg.intervalMs, useBt, btMac)
+            SendService.start(
+                this, cfg.host, cfg.port, cfg.sid, cfg.intervalMs, Prefs.loadLink(this), btMac
+            )
         }
     }
 
@@ -1671,7 +1677,15 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             ) {
                 add(Manifest.permission.BLUETOOTH_CONNECT)
             }
-            // BLE 广播需要单独的 ADVERTISE 权限，Android 12 起是运行时权限
+            // BLE 作接收端要广播（ADVERTISE），作发送端要扫描（SCAN）
+            if (Prefs.loadLink(this@MainActivity) == "ble" &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                ContextCompat.checkSelfPermission(
+                    this@MainActivity, Manifest.permission.BLUETOOTH_SCAN
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                add(Manifest.permission.BLUETOOTH_SCAN)
+            }
             if (Prefs.loadLink(this@MainActivity) == "ble" &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 ContextCompat.checkSelfPermission(

@@ -37,6 +37,7 @@ import top.wxip.gpslink.core.Role
 import top.wxip.gpslink.core.SatInfo
 import top.wxip.gpslink.core.SatWire
 import top.wxip.gpslink.core.SatelliteMonitor
+import top.wxip.gpslink.transport.BleClient
 import top.wxip.gpslink.transport.BtSender
 import java.net.DatagramPacket
 import java.net.DatagramSocket
@@ -65,6 +66,7 @@ class SendService : Service(), LocationListener {
         const val EXTRA_SID = "sid"
         const val EXTRA_INTERVAL = "interval"
         const val EXTRA_USE_BT = "use_bt"
+        const val EXTRA_LINK = "link"
         const val EXTRA_MAC = "mac"
 
         fun start(
@@ -73,7 +75,7 @@ class SendService : Service(), LocationListener {
             port: Int,
             sid: String,
             intervalMs: Int,
-            useBt: Boolean,
+            link: String,
             btMac: String
         ) {
             val i = Intent(ctx, SendService::class.java).apply {
@@ -82,7 +84,8 @@ class SendService : Service(), LocationListener {
                 putExtra(EXTRA_PORT, port)
                 putExtra(EXTRA_SID, sid)
                 putExtra(EXTRA_INTERVAL, intervalMs)
-                putExtra(EXTRA_USE_BT, useBt)
+                putExtra(EXTRA_LINK, link)
+                putExtra(EXTRA_USE_BT, link == "rfcomm")
                 putExtra(EXTRA_MAC, btMac)
             }
             ContextCompat.startForegroundService(ctx, i)
@@ -156,9 +159,12 @@ class SendService : Service(), LocationListener {
     private var sampleIntervalMs = Protocol.DEFAULT_INTERVAL_MS
 
     /** 传输方式：true=蓝牙 RFCOMM，false=局域网 UDP */
+    /** 链路：udp / rfcomm / ble（ble = 主动连 iOS 接收端） */
+    private var link = "udp"
     private var useBt = false
     private var btMac = ""
     private var bt: BtSender? = null
+    private var ble: BleClient? = null
 
     /** 本机卫星状态，每 2 秒同步给接收端 */
     private var satMonitor: SatelliteMonitor? = null
@@ -204,7 +210,9 @@ class SendService : Service(), LocationListener {
             sid = intent.getStringExtra(EXTRA_SID) ?: "8888"
             sampleIntervalMs = intent.getIntExtra(EXTRA_INTERVAL, Protocol.DEFAULT_INTERVAL_MS)
                 .coerceIn(100, 5000)
-            useBt = intent.getBooleanExtra(EXTRA_USE_BT, false)
+            link = intent.getStringExtra(EXTRA_LINK)
+                ?: if (intent.getBooleanExtra(EXTRA_USE_BT, false)) "rfcomm" else "udp"
+            useBt = link != "udp"
             btMac = intent.getStringExtra(EXTRA_MAC).orEmpty()
             Prefs.saveSend(this, manualHost, peerPort, sid, sampleIntervalMs)
         } else {
@@ -214,7 +222,8 @@ class SendService : Service(), LocationListener {
             peerPort = cfg.port
             sid = cfg.sid
             sampleIntervalMs = cfg.intervalMs
-            useBt = Prefs.loadUseBt(this)
+            link = Prefs.loadLink(this)
+            useBt = link != "udp"
             btMac = Prefs.loadBtMac(this)
         }
 
@@ -330,7 +339,18 @@ class SendService : Service(), LocationListener {
         sendThread = HandlerThread("gps-send").also { it.start() }
         sendHandler = Handler(sendThread!!.looper)
 
-        if (useBt) {
+        if (link == "ble") {
+            // iOS 接收端自己广播、等我们连，所以这里是主动扫描 + 连接
+            ble = BleClient(
+                context = this,
+                onState = { connected, desc ->
+                    if (connected) peerSeenAt = System.currentTimeMillis()
+                    LinkBus.update { it.copy(peer = desc, online = connected) }
+                    LinkBus.log(if (connected) "蓝牙已连接：$desc" else desc)
+                },
+                onPeerData = { line -> handleIncoming(line) }
+            ).also { it.start() }
+        } else if (link == "rfcomm") {
             if (btMac.isBlank()) {
                 LinkBus.log("还没选蓝牙接收端：请先配对，再在「配对设备」里选一台")
                 running = false
@@ -385,8 +405,10 @@ class SendService : Service(), LocationListener {
                 txCount = 0
             )
         }
-        if (useBt) {
-            LinkBus.log("发送端启动（蓝牙）：目标 $btMac，房间码 $sid")
+        if (link == "ble") {
+            LinkBus.log("发送端启动（蓝牙 BLE）：房间码 $sid，正在搜索接收端")
+        } else if (link == "rfcomm") {
+            LinkBus.log("发送端启动（蓝牙 RFCOMM）：目标 $btMac，房间码 $sid")
         } else {
             LinkBus.log("发送端启动（局域网）：端口 $peerPort，房间码 $sid，本机 ${NetInfo.localIpv4()}")
         }
@@ -412,6 +434,8 @@ class SendService : Service(), LocationListener {
         socket = null
         bt?.stop()
         bt = null
+        ble?.stop()
+        ble = null
         nmea?.stop()
         nmea = null
         satMonitor?.stop()
@@ -653,7 +677,14 @@ class SendService : Service(), LocationListener {
     private fun sendBytes(payload: ByteArray, countRate: Boolean = true) {
         val h = sendHandler ?: return
         h.post {
-            if (useBt) {
+            if (link == "ble") {
+                if (ble?.write(payload) == true) {
+                    if (countRate) sentInWindow++
+                    txCount++
+                }
+                return@post
+            }
+            if (link == "rfcomm") {
                 if (bt?.send(payload) == true) {
                     if (countRate) sentInWindow++
                     txCount++

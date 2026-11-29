@@ -54,7 +54,7 @@ class BootReceiver : BroadcastReceiver() {
                 )
                 Role.SENDER.name -> SendService.start(
                     context, cfg.host, cfg.port, cfg.sid, cfg.intervalMs,
-                    useBt, Prefs.loadBtMac(context)
+                    Prefs.loadLink(context), Prefs.loadBtMac(context)
                 )
                 else -> return
             }
