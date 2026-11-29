@@ -76,7 +76,9 @@ gnss-link/
 | `service/ReceiveService.kt` | 接收端前台服务（收帧 → 注入模拟位置 / 回放轨迹） |
 | `service/BootReceiver.kt` | 开机自启 |
 | `mock/MockLocationEngine.kt` | `addTestProvider` / `setTestProviderLocation`，以及按系统版本分档的授权检测（4.4-5.1 走系统开关，6.0+ 走 AppOps） |
-| `transport/BtSender.kt` / `BtReceiver.kt` | 蓝牙 RFCOMM |
+| `transport/BtSender.kt` / `BtReceiver.kt` | 蓝牙 RFCOMM（只能在 Android 之间用） |
+| `transport/BleServer.kt` | **BLE GATT server + 广播**，给 iPhone 当接收端。iOS 没有 RFCOMM，只能走这条 |
+| `transport/BleCodec.kt` | BLE 分片编解码（纯逻辑，可单测）。每包 3 字节头 `[frameId][index][total]` |
 | `ui/SatelliteSkyView.kt` | 卫星圆盘自绘（方位 + 高度角） |
 | `ui/SatelliteBarsView.kt` | 信号柱自绘（按行绘制，**自管测量高度**） |
 | `ui/OverlayHud.kt` | 保活悬浮小胶囊（可拖动，仅后台显示） |
@@ -376,6 +378,7 @@ curl -X POST -H "Authorization: token <PAT>" \
 | 1.3.7 | 修复 1.3.6 启动闪退（样式缺布局尺寸）；删除网页资源；加冒烟测试 |
 | 1.3.8 | 扫码连接；预设坐标持续注入；界面重做；多屏 dp 分档与横屏双栏；卫星星座补全 |
 | 1.3.9 | 局域网双向发现与地址优选；修复接收端帧数停在 1 帧；心跳触发补发；清理网页桥接遗留 |
+| 1.3.10 | 新增 BLE 接收通道（iPhone 当发送端）；链路改三选一并自动回退 |
 
 
 ## 15. 凭据与环境速查

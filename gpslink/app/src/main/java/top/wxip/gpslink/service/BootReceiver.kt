@@ -50,7 +50,7 @@ class BootReceiver : BroadcastReceiver() {
         try {
             when (Prefs.loadLastRole(context)) {
                 Role.RECEIVER.name -> ReceiveService.start(
-                    context, cfg.port, cfg.sid, Prefs.loadInject(context), useBt
+                    context, cfg.port, cfg.sid, Prefs.loadInject(context), Prefs.loadLink(context)
                 )
                 Role.SENDER.name -> SendService.start(
                     context, cfg.host, cfg.port, cfg.sid, cfg.intervalMs,

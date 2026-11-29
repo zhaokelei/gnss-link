@@ -16,8 +16,13 @@
         android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <!-- BLE 广播（Android 12 起为运行时权限）：iOS 端没有 RFCOMM，只能走 BLE -->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
     <uses-feature
         android:name="android.hardware.bluetooth"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.bluetooth_le"
         android:required="false" />
 
     <!-- 定位 -->

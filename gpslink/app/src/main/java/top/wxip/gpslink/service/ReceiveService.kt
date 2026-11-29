@@ -35,6 +35,7 @@ import top.wxip.gpslink.core.SatStats
 import top.wxip.gpslink.core.SatWire
 import top.wxip.gpslink.core.TrackRecorder
 import top.wxip.gpslink.mock.MockLocationEngine
+import top.wxip.gpslink.transport.BleServer
 import top.wxip.gpslink.transport.BtReceiver
 import java.io.File
 import java.net.DatagramPacket
@@ -67,6 +68,7 @@ class ReceiveService : Service() {
         const val EXTRA_SID = "sid"
         const val EXTRA_INJECT = "inject"
         const val EXTRA_USE_BT = "use_bt"
+        const val EXTRA_LINK = "link"
         const val EXTRA_TRACK = "track_path"
         const val EXTRA_FIXED_KEY = "fixed_key"
         const val EXTRA_HOST = "host"
@@ -112,13 +114,25 @@ class ReceiveService : Service() {
             }
         }
 
-        fun start(ctx: Context, port: Int, sid: String, injectMs: Int, useBt: Boolean, host: String = "") {
+        /**
+         * @param link 链路类型：udp / rfcomm / ble。
+         *   ble 是给 iPhone 用的（iOS 没有 RFCOMM），与 rfcomm 并存。
+         */
+        fun start(
+            ctx: Context,
+            port: Int,
+            sid: String,
+            injectMs: Int,
+            link: String,
+            host: String = ""
+        ) {
             val i = Intent(ctx, ReceiveService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_PORT, port)
                 putExtra(EXTRA_SID, sid)
                 putExtra(EXTRA_INJECT, injectMs)
-                putExtra(EXTRA_USE_BT, useBt)
+                putExtra(EXTRA_LINK, link)
+                putExtra(EXTRA_USE_BT, link == "rfcomm")
                 putExtra(EXTRA_HOST, host)
             }
             ContextCompat.startForegroundService(ctx, i)
@@ -179,9 +193,15 @@ class ReceiveService : Service() {
     private var port = Protocol.DEFAULT_PORT
     private var sid = "8888"
 
-    /** 传输方式：true=蓝牙 RFCOMM，false=局域网 UDP */
+    /** 链路类型：udp / rfcomm / ble */
+    private var link = "udp"
+
+    /** 蓝牙（RFCOMM 或 BLE）都为 true：端口、日志等旧逻辑按这个判断 */
     private var useBt = false
     private var bt: BtReceiver? = null
+    private var ble: BleServer? = null
+
+    private val isUdp get() = link == "udp"
 
     private val engine by lazy { MockLocationEngine(this) }
 
@@ -303,7 +323,9 @@ class ReceiveService : Service() {
             sid = intent.getStringExtra(EXTRA_SID) ?: "8888"
             injectIntervalMs = intent.getIntExtra(EXTRA_INJECT, Protocol.DEFAULT_INJECT_MS)
                 .coerceIn(50, 2000)
-            useBt = intent.getBooleanExtra(EXTRA_USE_BT, false)
+            link = intent.getStringExtra(EXTRA_LINK)
+                ?: if (intent.getBooleanExtra(EXTRA_USE_BT, false)) "rfcomm" else "udp"
+            useBt = link != "udp"
             manualHost = intent.getStringExtra(EXTRA_HOST)?.trim().orEmpty()
             Prefs.saveReceive(this, port, sid)
             Prefs.saveInject(this, injectIntervalMs)
@@ -313,7 +335,7 @@ class ReceiveService : Service() {
             sid = sp.sid
             manualHost = sp.host
             injectIntervalMs = Prefs.loadInject(this)
-            useBt = Prefs.loadUseBt(this)
+            link = Prefs.loadLink(this)
         }
 
         startAsForeground()
@@ -709,7 +731,27 @@ class ReceiveService : Service() {
         // 接收会话自带秒级 ticker（含回读校验），自检用的那个就不需要了，避免双份 LinkBus 更新
         stopVerifyTicker()
 
-        if (useBt) {
+        // 自适应：设备不支持 BLE 外设模式时直接回退到 RFCOMM，
+        // 而不是让界面停在"等待连接"让人以为坏了
+        if (link == "ble") {
+            val why = BleServer.availability(this)
+            if (why != null) {
+                LinkBus.log("蓝牙 BLE 不可用（$why），已自动改用安卓蓝牙")
+                link = "rfcomm"
+                Prefs.saveLink(this, "rfcomm")
+            }
+        }
+
+        if (link == "ble") {
+            ble = BleServer(
+                context = this,
+                onLine = { line, _ -> handleBleLine(line) },
+                onState = { connected, desc ->
+                    LinkBus.update { it.copy(peer = desc, online = connected) }
+                    LinkBus.log(desc)
+                }
+            ).also { it.start() }
+        } else if (link == "rfcomm") {
             bt = BtReceiver(
                 context = this,
                 onLine = { line, _ -> handleBtLine(line) },
@@ -746,14 +788,16 @@ class ReceiveService : Service() {
                 fixedOverride = fixedPlace != null
             )
         }
-        if (useBt) {
-            LinkBus.log("接收端启动（蓝牙）：房间码 $sid，等待发送端连接")
+        if (link == "ble") {
+            LinkBus.log("接收端启动（蓝牙 BLE）：房间码 $sid，等待 iPhone 连接")
+        } else if (link == "rfcomm") {
+            LinkBus.log("接收端启动（蓝牙 RFCOMM）：房间码 $sid，等待发送端连接")
         } else {
             LinkBus.log("接收端启动（局域网）：监听 0.0.0.0:$port，房间码 $sid，本机 $ip")
         }
         if (fixedPlace != null) LinkBus.log("固定点仍在注入，暂停接收发送端数据；取消固定点后自动恢复")
 
-        if (!useBt) {
+        if (isUdp) {
             thread = Thread({ loop() }, "gps-recv").also {
                 it.isDaemon = true
                 it.start()
@@ -990,6 +1034,8 @@ class ReceiveService : Service() {
         thread = null
         bt?.stop()
         bt = null
+        ble?.stop()
+        ble = null
         try {
             engine.release()
         } catch (_: Throwable) {
@@ -1161,6 +1207,14 @@ class ReceiveService : Service() {
         val o = parse(text) ?: return
         handleMessage(o, null, 0) { body ->
             bt?.write(body.toString().toByteArray(Charsets.UTF_8))
+        }
+    }
+
+    /** BLE 收到的整帧走与 RFCOMM 完全相同的处理，只有回包出口不同 */
+    private fun handleBleLine(text: String) {
+        val o = parse(text) ?: return
+        handleMessage(o, null, 0) { body ->
+            ble?.write(body.toString().toByteArray(Charsets.UTF_8))
         }
     }
 
@@ -1336,7 +1390,8 @@ class ReceiveService : Service() {
     /** 主动发给发送端（心跳用），蓝牙和 UDP 都能走 */
     private fun sendToPeer(body: JSONObject): Boolean {
         val bytes = body.toString().toByteArray(Charsets.UTF_8)
-        if (useBt) return bt?.write(bytes) == true
+        if (link == "ble") return ble?.write(bytes) == true
+        if (link == "rfcomm") return bt?.write(bytes) == true
 
         val addr = senderAddr ?: return false
         if (senderPort <= 0) return false

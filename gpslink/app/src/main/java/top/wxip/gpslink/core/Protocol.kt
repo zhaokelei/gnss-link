@@ -73,4 +73,28 @@ object Protocol {
 
     /** 接收端 -> 发送端：拒绝（房间码不匹配等），便于排查 */
     const val T_BYE = "BYE"
+
+    // ---------------------------------------------------------------- BLE
+
+    /**
+     * BLE 服务 UUID。与 RFCOMM 的 [BT_UUID] 同值不是笔误：
+     * UUID 在不同传输层是独立命名空间，复用主干便于识别是同一产品。
+     * 必须与 iOS 端 BleLink.swift 的 BleProtocol.service 逐字一致。
+     */
+    val BLE_SERVICE: UUID = UUID.fromString("6f1d2c3a-8e4b-4a57-9c21-7d3f5b8e9a02")
+
+    /** 下行：iOS -> Android，定位帧与心跳。Write Without Response */
+    val BLE_DOWNLINK: UUID = UUID.fromString("6f1d2c3a-8e4b-4a57-9c21-7d3f5b8e9a03")
+
+    /** 上行：Android -> iOS，ACK / BEAT / HERE。Notify */
+    val BLE_UPLINK: UUID = UUID.fromString("6f1d2c3a-8e4b-4a57-9c21-7d3f5b8e9a04")
+
+    /** 广播里的本地名，iOS 扫描时作为 UUID 之外的兜底过滤条件 */
+    const val BLE_LOCAL_NAME = "GNSSLink"
+
+    /** BLE 分片头长度：[frameId][index][total] */
+    const val BLE_HEADER = 3
+
+    /** MTU 未协商时的保守单包上限（ATT 头 3 字节） */
+    const val BLE_FALLBACK_CHUNK = 20
 }

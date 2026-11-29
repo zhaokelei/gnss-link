@@ -42,6 +42,7 @@ import top.wxip.gpslink.core.*
 import top.wxip.gpslink.mock.MockLocationEngine
 import top.wxip.gpslink.service.ReceiveService
 import top.wxip.gpslink.service.SendService
+import top.wxip.gpslink.transport.BleServer
 import top.wxip.gpslink.ui.OverlayHud
 import java.io.File
 import java.io.FileOutputStream
@@ -229,7 +230,13 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
         // 设置页
         findViewById<RadioGroup>(R.id.mode).setOnCheckedChangeListener { _, id ->
-            if (!uiBinding) applyModeUi(id == R.id.mode_bt)
+            if (!uiBinding) applyModeUi(
+                when (id) {
+                    R.id.mode_bt -> "rfcomm"
+                    R.id.mode_ble -> "ble"
+                    else -> "udp"
+                }
+            )
         }
         findViewById<Button>(R.id.btn_pick_bt).setOnClickListener { act("pick-bt") }
         findViewById<Button>(R.id.btn_track_play).setOnClickListener {
@@ -394,6 +401,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 else -> 100
             }
         )
+        .put("link", currentLink())
         .put("role", uiRole)
 
     private fun refreshRoleUi() {
@@ -413,12 +421,32 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             if (receive) "另一台手机" else "另一台设备"
     }
 
-    private fun applyModeUi(bt: Boolean) {
-        findViewById<LinearLayout>(R.id.bt_row).visibility = if (bt) View.VISIBLE else View.GONE
-        findViewById<Button>(R.id.btn_pick_bt).visibility = if (bt) View.VISIBLE else View.GONE
-        findViewById<TextView>(R.id.link_transport).text =
-            if (bt) "蓝牙 RFCOMM" else "UDP / " + findViewById<EditText>(R.id.port).text.toString()
+    /** 链路三态：udp / rfcomm / ble。只有 RFCOMM 需要选对端设备 */
+    private fun applyModeUi(link: String) {
+        val rfcomm = link == "rfcomm"
+        findViewById<LinearLayout>(R.id.bt_row).visibility = if (rfcomm) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.btn_pick_bt).visibility = if (rfcomm) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.link_transport).text = when (link) {
+            "rfcomm" -> "蓝牙 RFCOMM"
+            "ble" -> "蓝牙 BLE（iPhone 可连）"
+            else -> "UDP / " + findViewById<EditText>(R.id.port).text.toString()
+        }
+        findViewById<TextView>(R.id.link_hint).text = when (link) {
+            "ble" -> if (Build.VERSION.SDK_INT < BleServer.MIN_SDK)
+                "本机系统低于 Android 5.0，不支持 BLE，启动时会自动改用安卓蓝牙。"
+            else
+                "iPhone 打开发送端后能搜到 GNSSLink，选中即可；安卓手机也能当发送端连进来。"
+            "rfcomm" -> "只能和安卓接收端互连，iPhone 连不上。"
+            else -> "同一 Wi-Fi 下延迟最低，两端填相同房间码。"
+        }
     }
+
+    private fun currentLink(): String =
+        when (findViewById<RadioGroup>(R.id.mode).checkedRadioButtonId) {
+            R.id.mode_bt -> "rfcomm"
+            R.id.mode_ble -> "ble"
+            else -> "udp"
+        }
 
     private fun showUpdateDialog(tag: String, latest: String, sizeMb: Double) {
         if (isFinishing || isDestroyed) return
@@ -616,8 +644,14 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 findViewById<EditText>(R.id.sid).setText(d.optString("sid", "8888"))
                 findViewById<EditText>(R.id.port).setText(d.optInt("port", Protocol.DEFAULT_PORT).toString())
                 findViewById<EditText>(R.id.host).setText(d.optString("host"))
+                val link = d.optString("link")
+                    .ifBlank { if (d.optBoolean("useBt")) "rfcomm" else "udp" }
                 findViewById<RadioGroup>(R.id.mode).check(
-                    if (d.optBoolean("useBt")) R.id.mode_bt else R.id.mode_lan
+                    when (link) {
+                        "rfcomm" -> R.id.mode_bt
+                        "ble" -> R.id.mode_ble
+                        else -> R.id.mode_lan
+                    }
                 )
                 findViewById<RadioGroup>(R.id.sample).check(
                     when (d.optInt("intervalMs", Protocol.DEFAULT_INTERVAL_MS)) {
@@ -646,9 +680,12 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 findViewById<TextView>(R.id.about_version).text = "v" + d.optString("version")
                 findViewById<TextView>(R.id.about_engine).text = d.optString("engine", "原生界面")
                 findViewById<TextView>(R.id.link_room).text = d.optString("sid", "8888")
-                findViewById<TextView>(R.id.link_transport).text =
-                    if (d.optBoolean("useBt")) "蓝牙 RFCOMM" else "UDP / " + d.optInt("port")
-                applyModeUi(d.optBoolean("useBt"))
+                findViewById<TextView>(R.id.link_transport).text = when (link) {
+                    "rfcomm" -> "蓝牙 RFCOMM"
+                    "ble" -> "蓝牙 BLE（iPhone 可连）"
+                    else -> "UDP / " + d.optInt("port")
+                }
+                applyModeUi(link)
                 uiBinding = false
                 refreshRoleUi()
             }
@@ -871,7 +908,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     private fun publishConfig() {
         val cfg = Prefs.loadSend(this)
         emit("init", JSONObject().put("sid", cfg.sid).put("port", cfg.port).put("host", cfg.host)
-            .put("useBt", useBt).put("intervalMs", cfg.intervalMs).put("injectMs", Prefs.loadInject(this))
+            .put("useBt", useBt).put("link", Prefs.loadLink(this)).put("intervalMs", cfg.intervalMs).put("injectMs", Prefs.loadInject(this))
             .put("autoStart", Prefs.loadAutoStart(this))
             .put("trackEnabled", Prefs.loadTrackEnabled(this))
             .put("nmeaEnabled", Prefs.loadNmeaEnabled(this))
@@ -1065,7 +1102,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         val interval = data.optInt("intervalMs", cfg.intervalMs).takeIf { it in Protocol.INTERVAL_OPTIONS } ?: cfg.intervalMs
         val inject = data.optInt("injectMs", Prefs.loadInject(this)).takeIf { it in Protocol.INJECT_OPTIONS } ?: Protocol.DEFAULT_INJECT_MS
         if (!LinkBus.status.running) {
-            useBt = data.optBoolean("useBt")
+            val link = data.optString("link")
+                .ifBlank { if (data.optBoolean("useBt")) "rfcomm" else "udp" }
+            Prefs.saveLink(this, link)
+            useBt = link != "udp"
             Prefs.saveUseBt(this, useBt)
             Prefs.saveSend(this, data.optString("host").trim(), port, data.optString("sid").trim().ifBlank { "8888" }, interval)
         } else Prefs.saveInterval(this, interval)
@@ -1086,8 +1126,19 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 toast(engine.describe().steps)
                 return
             }
-            ReceiveService.start(this, cfg.port, cfg.sid, Prefs.loadInject(this), useBt, cfg.host)
+            ReceiveService.start(
+                this, cfg.port, cfg.sid, Prefs.loadInject(this), Prefs.loadLink(this), cfg.host
+            )
         } else {
+            // 发送端只有 UDP / RFCOMM 两种：iPhone 只能当发送端，
+            // 所以安卓作为发送端时选 BLE 就自动纠正成 RFCOMM，不让用户卡在这里
+            if (Prefs.loadLink(this) == "ble") {
+                Prefs.saveLink(this, "rfcomm")
+                useBt = true
+                Prefs.saveUseBt(this, true)
+                LinkBus.log("发送端不支持通用蓝牙，已自动改用蓝牙（安卓）")
+                publishConfig()
+            }
             if (useBt && btMac.isBlank()) { toast("请先在设置中选择蓝牙接收设备"); return }
             SendService.start(this, cfg.host, cfg.port, cfg.sid, cfg.intervalMs, useBt, btMac)
         }
@@ -1619,6 +1670,15 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
                 add(Manifest.permission.BLUETOOTH_CONNECT)
+            }
+            // BLE 广播需要单独的 ADVERTISE 权限，Android 12 起是运行时权限
+            if (Prefs.loadLink(this@MainActivity) == "ble" &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                ContextCompat.checkSelfPermission(
+                    this@MainActivity, Manifest.permission.BLUETOOTH_ADVERTISE
+                ) != PackageManager.PERMISSION_GRANTED
+            ) {
+                add(Manifest.permission.BLUETOOTH_ADVERTISE)
             }
         }
         if (needed.isEmpty()) {

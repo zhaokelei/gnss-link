@@ -22,6 +22,7 @@ object Prefs {
     private const val K_ORIENTATION = "orientation"
     private const val K_THEME = "theme"
     private const val K_KEEP_ALIVE = "keep_alive"
+    private const val K_LINK = "link_kind"
 
     /** NMEA over TCP 输出 */
     fun saveNmea(ctx: Context, enabled: Boolean, port: Int) {
@@ -81,6 +82,25 @@ object Prefs {
 
     fun loadUseBt(ctx: Context): Boolean =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(K_USE_BT, false)
+
+    /**
+     * 接收端的链路类型：udp / rfcomm / ble。
+     *
+     * 从 1.3.8 起取代单一的 useBt 开关：RFCOMM 只能在 Android 之间用，
+     * BLE 才能让 iPhone 连进来，两者必须区分。旧配置没有这个键时按 useBt 推断。
+     */
+    fun saveLink(ctx: Context, kind: String) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString(K_LINK, kind)
+            .apply()
+    }
+
+    fun loadLink(ctx: Context): String {
+        val sp = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        return sp.getString(K_LINK, "").orEmpty().ifBlank {
+            if (sp.getBoolean(K_USE_BT, false)) "rfcomm" else "udp"
+        }
+    }
 
     /**
      * 后台保活：开启后应用退到后台时用悬浮窗 + 常驻通知维持进程优先级。
