@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
@@ -68,6 +69,7 @@ class ReceiveService : Service() {
         const val EXTRA_USE_BT = "use_bt"
         const val EXTRA_TRACK = "track_path"
         const val EXTRA_FIXED_KEY = "fixed_key"
+        const val EXTRA_HOST = "host"
 
         /**
          * 回放一条轨迹：不绑端口、不连蓝牙，只按记录时的节奏把帧重新注入系统。
@@ -110,13 +112,14 @@ class ReceiveService : Service() {
             }
         }
 
-        fun start(ctx: Context, port: Int, sid: String, injectMs: Int, useBt: Boolean) {
+        fun start(ctx: Context, port: Int, sid: String, injectMs: Int, useBt: Boolean, host: String = "") {
             val i = Intent(ctx, ReceiveService::class.java).apply {
                 action = ACTION_START
                 putExtra(EXTRA_PORT, port)
                 putExtra(EXTRA_SID, sid)
                 putExtra(EXTRA_INJECT, injectMs)
                 putExtra(EXTRA_USE_BT, useBt)
+                putExtra(EXTRA_HOST, host)
             }
             ContextCompat.startForegroundService(ctx, i)
         }
@@ -139,7 +142,36 @@ class ReceiveService : Service() {
     }
 
     private var socket: DatagramSocket? = null
+
+    /**
+     * 发现端口监听。业务端口被用户改到 7008 之类时，
+     * 发送端仍会往 7007 广播 WHO，没有这个 socket 就会整场找不到人。
+     */
+    private var beaconSocket: DatagramSocket? = null
+    private var beaconThread: Thread? = null
+
+    /** 接收端自己的业务端口，随 ACK 一起告诉发送端，避免两端端口配置不一致 */
+    private var listenPort = Protocol.DEFAULT_PORT
+
+    /** 是否已学到发送端；没学到就持续主动广播 FIND */
+    @Volatile
+    private var senderKnowsMe = false
+    private var findCount = 0L
+
+    /** 扫码或手填的发送端 IP；AP 隔离下广播不通，只能靠它定向寻呼 */
+    private var manualHost = ""
+
     private var thread: Thread? = null
+
+    /**
+     * 出站报文统一从这个后台线程发。
+     *
+     * 主线程直接调 DatagramSocket.send 会被网络策略拦截
+     * （NetworkOnMainThreadException），异常又被 try/catch 吞掉，
+     * 看起来就是"心跳/FIND 明明发了，对端一个都没收到"。
+     */
+    private var outboxThread: HandlerThread? = null
+    private var outbox: Handler? = null
 
     @Volatile
     private var running = false
@@ -153,14 +185,30 @@ class ReceiveService : Service() {
 
     private val engine by lazy { MockLocationEngine(this) }
 
+    // 统计量在接收线程写、界面/秒级定时器读，全部标记 volatile，
+    // 避免在主线程读到永远停在 1 的旧值。
+    @Volatile
     private var expectedSeq = -1L
+
+    @Volatile
     private var received = 0L
+
+    @Volatile
     private var lost = 0L
+
+    @Volatile
     private var windowCount = 0
 
     @Volatile
     private var lastPeerAt = 0L
 
+    /** 最近一次真正收到定位帧的时间；卫星快照/心跳不刷新它，用来单独识别"定位流断了" */
+    @Volatile
+    private var lastLocAt = 0L
+
+    private var warnedLocStall = false
+
+    @Volatile
     private var lastPeerAddr: String = ""
     private var lastError = ""
     private var lastNotifAt = 0L
@@ -170,6 +218,7 @@ class ReceiveService : Service() {
     private var senderAddr: InetAddress? = null
     private var senderPort = 0
 
+    @Volatile
     private var whoCount = 0L
     private var startedAt = 0L
     private var warnedWho = false
@@ -255,12 +304,14 @@ class ReceiveService : Service() {
             injectIntervalMs = intent.getIntExtra(EXTRA_INJECT, Protocol.DEFAULT_INJECT_MS)
                 .coerceIn(50, 2000)
             useBt = intent.getBooleanExtra(EXTRA_USE_BT, false)
+            manualHost = intent.getStringExtra(EXTRA_HOST)?.trim().orEmpty()
             Prefs.saveReceive(this, port, sid)
             Prefs.saveInject(this, injectIntervalMs)
         } else {
             val sp = Prefs.loadSend(this)
             port = sp.port
             sid = sp.sid
+            manualHost = sp.host
             injectIntervalMs = Prefs.loadInject(this)
             useBt = Prefs.loadUseBt(this)
         }
@@ -502,8 +553,14 @@ class ReceiveService : Service() {
         }
         val paused = socket != null || bt != null
         if (paused) resetReceiveStats()
+        // 发送端还开着时，本服务只是替它提供模拟定位，不能把发送会话的角色/对端覆盖成接收端
+        val senderActive = LinkBus.status.role == Role.SENDER && LinkBus.status.running
         LinkBus.update {
-            it.copy(
+            if (senderActive) it.copy(
+                lat = place.lat, lon = place.lon, accuracy = 5f,
+                fixedName = place.name, fixedOverride = false,
+                lossPercent = 0f
+            ) else it.copy(
                 running = true, role = Role.RECEIVER,
                 peer = place.name, online = true,
                 lat = place.lat, lon = place.lon, accuracy = 5f,
@@ -641,6 +698,8 @@ class ReceiveService : Service() {
         offsetLon = 0.0
         // 恢复后重新给发送端 5 秒窗口，否则第一条超时会立刻判成"发送端已断开"
         lastPeerAt = System.currentTimeMillis()
+        lastLocAt = 0L
+        warnedLocStall = false
     }
 
     private fun start() {
@@ -672,6 +731,8 @@ class ReceiveService : Service() {
                 stopSelf()
                 return
             }
+            listenPort = port
+            startBeacon()
         }
 
         val ip = if (useBt) "" else NetInfo.localIpv4()
@@ -700,6 +761,11 @@ class ReceiveService : Service() {
         }
 
         val h = Handler(Looper.getMainLooper())
+        outbox?.looper?.quitSafely()
+        outboxThread = HandlerThread("gps-recv-send").also { it.start() }
+        val out = Handler(outboxThread!!.looper)
+        outbox = out
+        socket?.let { findLoop(it, out) }
         val ticker = object : Runnable {
             override fun run() {
                 if (!running) return
@@ -710,6 +776,26 @@ class ReceiveService : Service() {
                 // 暂停接收期间不按帧判在线：链路心跳还在，发送端并未断开
                 val online = fixedPlace != null ||
                     (lastPeerAt > 0 && System.currentTimeMillis() - lastPeerAt < 6000)
+
+                // 定位流看门狗：心跳/卫星还在（对端没断），但定位帧停了。
+                // 用一次心跳把发送端的最新一帧叫回来，避免帧数永远停在收到的那一帧。
+                val locSilentMs =
+                    if (lastLocAt > 0) System.currentTimeMillis() - lastLocAt else 0L
+                if (fixedPlace == null && lastLocAt > 0 && locSilentMs > 4000) {
+                    if (!warnedLocStall) {
+                        warnedLocStall = true
+                        LinkBus.log("${locSilentMs / 1000} 秒没有新的定位帧，已请求发送端补发")
+                    }
+                    out.post {
+                        sendToPeer(JSONObject().apply {
+                            put("v", Protocol.VERSION)
+                            put("t", Protocol.T_BEAT)
+                            put("sid", sid)
+                        })
+                    }
+                } else if (warnedLocStall) {
+                    warnedLocStall = false
+                }
 
                 // 从系统读回当前定位，和刚注入的值比对 —— 证明注入真的生效了
                 val rb = engine.readBack()
@@ -739,6 +825,9 @@ class ReceiveService : Service() {
                         rateHz = rate,
                         lossPercent = loss,
                         online = online,
+                        // 帧数每秒重新发布一次：即使某一帧的即时更新被异常吞掉，
+                        // 界面也会在 1 秒内自动纠正，不会卡在某个旧值上。
+                        fixCount = received,
                         rxCount = whoCount + received,
                         peer = when {
                             fixedPlace != null -> cur.peer
@@ -768,10 +857,10 @@ class ReceiveService : Service() {
                     put("t", Protocol.T_BEAT)
                     put("sid", sid)
                 })
-                h.postDelayed(this, 2000)
+                out.postDelayed(this, 2000)
             }
         }
-        h.postDelayed(beat, 2000)
+        out.postDelayed(beat, 2000)
 
         // 外推补点：把 1Hz 的输入补成 10Hz 的输出，蓝点才是连续移动的
         val injector = object : Runnable {
@@ -872,6 +961,9 @@ class ReceiveService : Service() {
     }
 
     private fun stopAll() {
+        // clearFixed 里已经停过一次，onDestroy 再来一次时直接返回：
+        // 重复执行会清掉发送端正在显示的状态，日志也会重复
+        if (!running && socket == null && bt == null && fixedPlace == null) return
         running = false
         fixedTicker?.let { handler.removeCallbacks(it) }
         fixedTicker = null
@@ -883,6 +975,18 @@ class ReceiveService : Service() {
         } catch (_: Throwable) {
         }
         socket = null
+        try {
+            beaconSocket?.close()
+        } catch (_: Throwable) {
+        }
+        beaconSocket = null
+        beaconThread = null
+        outbox?.removeCallbacksAndMessages(null)
+        outboxThread?.quitSafely()
+        outbox = null
+        outboxThread = null
+        senderKnowsMe = false
+        findCount = 0
         thread = null
         bt?.stop()
         bt = null
@@ -899,14 +1003,26 @@ class ReceiveService : Service() {
             LinkBus.log("轨迹已保存：${TrackRecorder.currentFile?.name ?: ""}")
             TrackRecorder.stop()
         }
-        LinkBus.update {
-            it.copy(
-                running = false, role = Role.NONE, peer = "", online = false,
-                rateHz = 0f, lossPercent = 0f, lat = 0.0, lon = 0.0, fixCount = 0,
-                verifyAvailable = false, verifyDeltaM = -1.0, verifyProvider = ""
-            )
+        // 发送端还开着时，本服务只负责模拟定位，停掉的只是注入，别把发送会话的状态一并清空
+        val senderAlive = LinkBus.status.role == Role.SENDER && LinkBus.status.running
+        if (senderAlive) {
+            LinkBus.update {
+                it.copy(
+                    fixedName = "", fixedOverride = false,
+                    verifyAvailable = false, verifyMock = false,
+                    verifyDeltaM = -1.0, verifyProvider = ""
+                )
+            }
+        } else {
+            LinkBus.update {
+                it.copy(
+                    running = false, role = Role.NONE, peer = "", online = false,
+                    rateHz = 0f, lossPercent = 0f, lat = 0.0, lon = 0.0, fixCount = 0,
+                    verifyAvailable = false, verifyDeltaM = -1.0, verifyProvider = ""
+                )
+            }
+            LinkBus.log("接收端已停止，模拟位置已撤销")
         }
-        LinkBus.log("接收端已停止，模拟位置已撤销")
     }
 
     private fun loop() {
@@ -929,6 +1045,109 @@ class ReceiveService : Service() {
                 }
             }
         }
+    }
+
+    /**
+     * 发现通道。
+     *
+     * 两个职责：
+     *  1. 在固定发现端口上收 WHO，业务端口被改过也能被找到；
+     *  2. 还没学到发送端时，周期性往各网段广播 FIND，反过来去找发送端。
+     *
+     * 业务端口恰好就是发现端口时（默认 7007 的情况），复用同一个 socket，
+     * 避免同端口二次绑定。
+     */
+    private fun startBeacon() {
+        if (listenPort == Protocol.DISCOVERY_PORT) {
+            beaconSocket = null
+        } else {
+            beaconSocket = try {
+                DatagramSocket(Protocol.DISCOVERY_PORT).apply {
+                    reuseAddress = true
+                    broadcast = true
+                    soTimeout = 1000
+                }
+            } catch (t: Throwable) {
+                LinkBus.log("发现端口 ${Protocol.DISCOVERY_PORT} 未能绑定：${t.message}")
+                null
+            }
+        }
+
+        val s = beaconSocket ?: return
+        beaconThread = Thread({
+            val buf = ByteArray(Protocol.MAX_PACKET)
+            while (running) {
+                try {
+                    val pkt = DatagramPacket(buf, buf.size)
+                    s.receive(pkt)
+                    val o = parse(String(pkt.data, 0, pkt.length, Charsets.UTF_8)) ?: continue
+                    // 发现端口上只处理寻找类报文，业务数据照旧走业务端口
+                    if (o.optString("t") == Protocol.T_WHO) {
+                        handleMessage(o, pkt.address, pkt.port) { body ->
+                            reply(pkt.address, pkt.port, body)
+                        }
+                    }
+                } catch (_: SocketTimeoutException) {
+                } catch (t: Throwable) {
+                    if (running) {
+                        try {
+                            Thread.sleep(200)
+                        } catch (_: InterruptedException) {
+                        }
+                    }
+                }
+            }
+        }, "gps-recv-beacon").also {
+            it.isDaemon = true
+            it.start()
+        }
+    }
+
+    /** 接收端先启动时，主动广播 FIND；学到发送端后停止，省电也少扰民 */
+    private fun findLoop(s: DatagramSocket, h: Handler) {
+        val step = object : Runnable {
+            override fun run() {
+                if (!running) return
+                if (!senderKnowsMe) {
+                    findCount++
+                    val payload = JSONObject().apply {
+                        put("v", Protocol.VERSION)
+                        put("t", Protocol.T_FIND)
+                        put("sid", sid)
+                        put("port", listenPort)
+                        put("name", Build.MODEL ?: "android")
+                    }.toString().toByteArray(Charsets.UTF_8)
+
+                    // 已知对方 IP（扫码/手填）时直接单播，AP 隔离下广播会被路由器丢掉
+                    val manual = manualHost.takeIf { it.isNotBlank() }?.let {
+                        try {
+                            InetAddress.getByName(it)
+                        } catch (_: Throwable) {
+                            null
+                        }
+                    }
+                    if (manual != null) {
+                        for (p in discoveryPorts()) {
+                            try {
+                                s.send(DatagramPacket(payload, payload.size, manual, p))
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    } else {
+                        for (addr in localBroadcasts()) {
+                            for (p in discoveryPorts()) {
+                                try {
+                                    s.send(DatagramPacket(payload, payload.size, addr, p))
+                                } catch (_: Throwable) {
+                                }
+                            }
+                        }
+                    }
+                }
+                h.postDelayed(this, 3000)
+            }
+        }
+        h.postDelayed(step, 800)
     }
 
     private fun handle(pkt: DatagramPacket) {
@@ -967,7 +1186,9 @@ class ReceiveService : Service() {
                 whoCount++
                 if (from != null) {
                     senderAddr = from
-                    senderPort = fromPort
+                    // WHO 里声明的是发送端的 UDP 端口；没有就退回报文源端口
+                    senderPort = o.optInt("port", fromPort).takeIf { it in 1024..65535 } ?: fromPort
+                    senderKnowsMe = true
                 }
                 if (!warnedWho) {
                     warnedWho = true
@@ -978,8 +1199,25 @@ class ReceiveService : Service() {
                     put("v", Protocol.VERSION)
                     put("t", Protocol.T_HERE)
                     put("sid", sid)
+                    put("port", listenPort)
                     put("name", Build.MODEL ?: "android")
                 })
+            }
+
+            // 发送端回应了我们的 FIND：记下地址与端口，之后就能直接发心跳
+            Protocol.T_SEND -> {
+                if (o.optString("sid") != sid) return
+                if (from != null) {
+                    senderAddr = from
+                    senderPort = o.optInt("port", fromPort).takeIf { it in 1024..65535 } ?: fromPort
+                    senderKnowsMe = true
+                    lastPeerAddr = from.hostAddress ?: lastPeerAddr
+                }
+                if (findCount > 0 || !warnedWho) {
+                    warnedWho = true
+                    LinkBus.log("已找到发送端：${from?.hostAddress ?: "蓝牙"}:$senderPort")
+                }
+                LinkBus.update { it.copy(peer = from?.hostAddress ?: it.peer) }
             }
 
             Protocol.T_LOC -> {
@@ -1001,11 +1239,15 @@ class ReceiveService : Service() {
 
                 received++
                 windowCount++
-                lastPeerAt = System.currentTimeMillis()
+                val nowLoc = System.currentTimeMillis()
+                lastPeerAt = nowLoc
+                lastLocAt = nowLoc
+                warnedLocStall = false
                 if (from != null) {
                     lastPeerAddr = from.hostAddress ?: ""
                     senderAddr = from
                     senderPort = fromPort
+                    senderKnowsMe = true
                 }
                 if (received == 1L) {
                     LinkBus.log("收到第一帧定位：${from?.hostAddress ?: "蓝牙"}（seq=$seq）")
@@ -1042,6 +1284,8 @@ class ReceiveService : Service() {
                     put("v", Protocol.VERSION)
                     put("t", Protocol.T_ACK)
                     put("sid", sid)
+                    // 带上接收端真正监听的端口，发送端据此纠正目的端口
+                    put("port", listenPort)
                     put("echo", o.optLong("tms", 0L))
                 })
             }
@@ -1060,6 +1304,33 @@ class ReceiveService : Service() {
                 LinkBus.emitSatellites(list, from?.hostAddress ?: "蓝牙")
             }
         }
+    }
+
+    /** 发送端可能监听的端口：固定发现端口 + 用户填的业务端口，去重 */
+    private fun discoveryPorts(): List<Int> {
+        val out = LinkedHashSet<Int>()
+        out.add(Protocol.DISCOVERY_PORT)
+        if (port in 1024..65535) out.add(port)
+        return out.toList()
+    }
+
+    /** 子网定向广播优先于全网广播：手机同时开着蜂窝时，全网广播可能从移动网络漏出去 */
+    private fun localBroadcasts(): List<InetAddress> {
+        val out = LinkedHashSet<InetAddress>()
+        try {
+            for (nif in java.net.NetworkInterface.getNetworkInterfaces()) {
+                if (!nif.isUp || nif.isLoopback) continue
+                for (ia in nif.interfaceAddresses) {
+                    ia.broadcast?.let { out.add(it) }
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            out.add(InetAddress.getByName("255.255.255.255"))
+        } catch (_: Throwable) {
+        }
+        return out.toList()
     }
 
     /** 主动发给发送端（心跳用），蓝牙和 UDP 都能走 */
@@ -1091,8 +1362,11 @@ class ReceiveService : Service() {
         val now = System.currentTimeMillis()
         if (lastPeerAt > 0 && now - lastPeerAt > 5000) {
             lastPeerAt = 0
+            // 发送端可能换了地址（热点重连、路由器重新分配 IP），
+            // 重新进入「主动找发送端」状态，而不是一直对着旧地址发心跳
+            senderKnowsMe = false
             LinkBus.update { it.copy(peer = "", online = false) }
-            LinkBus.log("发送端已断开（5 秒没有收到定位帧）")
+            LinkBus.log("发送端已断开（5 秒没有收到定位帧），正在重新搜索")
             updateNotification("等待发送端…")
         }
         // 从头到尾一个包都没收到，基本可以断定是网络层不通，直接给排查提示

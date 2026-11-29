@@ -145,6 +145,13 @@ class SendService : Service(), LocationListener {
     private var lastGpsFixAt = 0L
     private var lastNotifAt = 0L
 
+    /** 最近一次发出的定位帧原文与时间，心跳触发时用来补发 */
+    @Volatile
+    private var lastLocPayload: ByteArray? = null
+
+    @Volatile
+    private var lastLocSentAt = 0L
+
     /** 采样间隔（毫秒）：1000=1Hz / 500=2Hz / 200=5Hz / 100=10Hz */
     private var sampleIntervalMs = Protocol.DEFAULT_INTERVAL_MS
 
@@ -342,7 +349,14 @@ class SendService : Service(), LocationListener {
             ).also { it.start() }
         } else {
             try {
-                socket = DatagramSocket().apply {
+                // 绑定固定发现端口：接收端先启动时靠主动广播 FIND 找人，
+                // 随机端口收不到广播，必须有个公认的入口。
+                // 被占用（极端情况）就退回随机端口，单向发现仍然可用。
+                socket = try {
+                    DatagramSocket(Protocol.DISCOVERY_PORT)
+                } catch (_: Throwable) {
+                    DatagramSocket()
+                }.apply {
                     broadcast = true
                     reuseAddress = true
                     soTimeout = 800
@@ -486,7 +500,10 @@ class SendService : Service(), LocationListener {
         } else if (peer == null) {
             return
         }
-        sendBytes(frame.toJson(sid, ++seq).toString().toByteArray(Charsets.UTF_8))
+        val payload = frame.toJson(sid, ++seq).toString().toByteArray(Charsets.UTF_8)
+        lastLocPayload = payload
+        lastLocSentAt = System.currentTimeMillis()
+        sendBytes(payload)
     }
 
     @Deprecated("Deprecated in API 29, 仍需实现以兼容旧系统")
@@ -503,7 +520,7 @@ class SendService : Service(), LocationListener {
     // ---------------------------------------------------------------- 网络
 
     /** 收 ACK / HERE / BEAT，用来测 RTT 和探活。UDP 和蓝牙共用。 */
-    private fun handleIncoming(text: String, from: InetAddress? = null) {
+    private fun handleIncoming(text: String, from: InetAddress? = null, fromPort: Int = 0) {
         val o = try {
             JSONObject(text)
         } catch (t: Throwable) {
@@ -515,6 +532,12 @@ class SendService : Service(), LocationListener {
                 rxCount++
                 peerSeenAt = System.currentTimeMillis()
                 if (peer == null && from != null) peer = from
+                // 接收端会主动报"心跳到了但定位帧没到"：把最新一帧原样补发一次。
+                // 只补发、不重新采样，避免把陈旧坐标伪装成刚采到的定位。
+                if (o.optString("t") == Protocol.T_BEAT) resendLastLocIfStale()
+                // 回执的源端口就是接收端真正在用的端口。以它为准，
+                // 免得两端端口填得不一致时，发的包全打在空气里。
+                if (from != null && fromPort > 0) peerPort = fromPort
                 val echo = o.optLong("echo", 0L)
                 val rtt = if (echo > 0) {
                     (System.currentTimeMillis() - echo).coerceIn(0, 9999)
@@ -533,24 +556,64 @@ class SendService : Service(), LocationListener {
                 rxCount++
                 peerSeenAt = System.currentTimeMillis()
                 val addr = from ?: return
-                val changed = peer?.hostAddress != addr.hostAddress
-                peer = addr
-                LinkBus.update {
-                    it.copy(
-                        peer = addr.hostAddress ?: "",
-                        online = true,
-                        rxCount = rxCount
-                    )
-                }
-                if (changed) {
-                    LinkBus.log("已发现接收端：${addr.hostAddress}（${o.optString("name")}）")
-                    updateNotification("已连接 ${addr.hostAddress}")
-                }
+                adoptPeer(addr, o.optInt("port", fromPort), o.optString("name"))
+            }
+
+            // 接收端主动广播找人：它可能先于发送端启动，或者刚换了端口。
+            // 这里直接认下对端并回一条 SEND，让接收端立刻知道往哪发心跳。
+            Protocol.T_FIND -> {
+                if (o.optString("sid") != sid) return
+                val addr = from ?: return
+                val port = o.optInt("port", peerPort)
+                adoptPeer(addr, port, o.optString("name"))
+                sendReply(
+                    addr, fromPort,
+                    JSONObject().apply {
+                        put("v", Protocol.VERSION)
+                        put("t", Protocol.T_SEND)
+                        put("sid", sid)
+                        // 回自己的真实 UDP 端口，接收端据此回心跳
+                        put("port", socket?.localPort ?: 0)
+                        put("name", Build.MODEL ?: "android")
+                    }
+                )
             }
 
             Protocol.T_BYE -> {
                 LinkBus.log("接收端拒绝：${o.optString("msg")}")
             }
+        }
+    }
+
+    /**
+     * 记住接收端。端口优先用报文里声明的业务端口，
+     * 没有就退回报文源端口；两者都没有才沿用当前值。
+     */
+    private fun adoptPeer(addr: InetAddress, declaredPort: Int, name: String) {
+        val port = declaredPort.takeIf { it in 1024..65535 } ?: peerPort
+        val changed = peer?.hostAddress != addr.hostAddress || peerPort != port
+        peer = addr
+        peerPort = port
+        // 认下对端就算"听到了"：否则刚通过 FIND 认下的 peer 会因为 peerSeenAt=0
+        // 在下一轮发现里被当成失联立刻清掉。
+        peerSeenAt = System.currentTimeMillis()
+        LinkBus.update {
+            it.copy(peer = addr.hostAddress ?: "", online = true, rxCount = rxCount)
+        }
+        if (changed) {
+            val who = name.ifBlank { "接收端" }
+            LinkBus.log("已发现接收端：${addr.hostAddress}:$port（$who）")
+            updateNotification("已连接 ${addr.hostAddress}:$port")
+        }
+    }
+
+    /** 发现阶段的单包直回，不走 sendHandler，避免被主发送队列顺序拖住 */
+    private fun sendReply(addr: InetAddress, port: Int, body: JSONObject) {
+        if (port !in 1024..65535) return
+        val bytes = body.toString().toByteArray(Charsets.UTF_8)
+        try {
+            socket?.send(DatagramPacket(bytes, bytes.size, addr, port))
+        } catch (_: Throwable) {
         }
     }
 
@@ -561,7 +624,11 @@ class SendService : Service(), LocationListener {
             try {
                 val pkt = DatagramPacket(buf, buf.size)
                 s.receive(pkt)
-                handleIncoming(String(pkt.data, 0, pkt.length, Charsets.UTF_8), pkt.address)
+                handleIncoming(
+                    String(pkt.data, 0, pkt.length, Charsets.UTF_8),
+                    pkt.address,
+                    pkt.port
+                )
             } catch (e: SocketTimeoutException) {
                 // 正常，用来定期检查循环条件
             } catch (t: Throwable) {
@@ -571,6 +638,15 @@ class SendService : Service(), LocationListener {
                 }
             }
         }
+    }
+
+    /** 接收端说"定位帧断了"时补发最新一帧；3 秒内刚发过就不重复 */
+    private fun resendLastLocIfStale() {
+        val payload = lastLocPayload ?: return
+        if (System.currentTimeMillis() - lastLocSentAt < 3000) return
+        lastLocSentAt = System.currentTimeMillis()
+        sendBytes(payload, countRate = false)
+        logOnce("接收端未收到定位帧，已补发最新一帧")
     }
 
     /** 统一出口：蓝牙走 RFCOMM 写流，局域网走 UDP 单播。两种都放到后台线程。 */
@@ -662,9 +738,20 @@ class SendService : Service(), LocationListener {
     private val discovery = object : Runnable {
         override fun run() {
             if (!running || useBt) return
-            val online = peer != null && System.currentTimeMillis() - peerSeenAt < 6000
+            val idleMs = System.currentTimeMillis() - peerSeenAt
+            // 超时很久没任何回应就丢掉旧 peer：地址可能已被路由器重新分配，
+            // 死抱着它会让重新发现永远停在“往一个空地址发包”。
+            if (peer != null && idleMs > 10_000) {
+                peer = null
+                LinkBus.update { it.copy(peer = "", online = false) }
+                LinkBus.log("接收端失联超过 10 秒，重新广播查找")
+            }
+            val online = peer != null && idleMs < 6000
             if (peer == null || !online) {
-                sendHandler?.post { sendWho() }
+                sendHandler?.post {
+                    // 端口也可能被对方换掉，重新走一遍“业务端口 + 发现端口”双发
+                    sendWho()
+                }
             }
             main.postDelayed(this, 3000)
         }
@@ -672,37 +759,56 @@ class SendService : Service(), LocationListener {
 
     private fun sendWho() {
         if (useBt) return
-        val target = if (manualHost.isNotBlank()) {
-            try {
-                InetAddress.getByName(manualHost)
-            } catch (t: Throwable) {
-                logOnce("解析地址失败：$manualHost")
-                null
-            }
-        } else null
-
         val payload = JSONObject().apply {
             put("v", Protocol.VERSION)
             put("t", Protocol.T_WHO)
             put("sid", sid)
+            // 带上接收端该用的端口：这里发的是给接收端的请求，
+            // 声明的是「请往这个端口回」，因此填本机真实 UDP 端口
+            put("port", socket?.localPort ?: peerPort)
             put("name", Build.MODEL ?: "android")
         }.toString().toByteArray(Charsets.UTF_8)
 
-        val targets = if (target != null) listOf(target) else localBroadcasts()
-        for (addr in targets) {
-            try {
-                socket?.send(DatagramPacket(payload, payload.size, addr, peerPort))
+        if (manualHost.isNotBlank()) {
+            val target = try {
+                InetAddress.getByName(manualHost)
             } catch (t: Throwable) {
-                logOnce("广播失败：${t.message}")
+                logOnce("地址格式不对：$manualHost（应形如 192.168.1.5）")
+                null
+            }
+            if (target != null) {
+                // 手填 IP 说明广播多半不通（AP 隔离），单播要覆盖对方可能监听的端口
+                sendWhoTo(payload, target, peerPort, manualHost)
+                if (peerPort != Protocol.DISCOVERY_PORT) {
+                    sendWhoTo(payload, target, Protocol.DISCOVERY_PORT, manualHost)
+                }
+                return
             }
         }
 
+        // 子网定向广播优先：它由系统按目标网段选网卡，手机同时开着蜂窝时
+        // 也不会从移动网络发出去；全网广播只作兜底。
+        val targets = localBroadcasts()
+        for (addr in targets) {
+            // 业务端口和发现端口都发一遍：对方监听哪个都能收到
+            sendWhoTo(payload, addr, Protocol.DISCOVERY_PORT)
+            if (peerPort != Protocol.DISCOVERY_PORT) sendWhoTo(payload, addr, peerPort)
+        }
+    }
+
+    private fun sendWhoTo(payload: ByteArray, addr: InetAddress, port: Int, manual: String = "") {
+        try {
+            socket?.send(DatagramPacket(payload, payload.size, addr, port))
+        } catch (t: Throwable) {
+            logOnce("广播失败：${t.message}")
+            return
+        }
         // 手动指定 IP 时，无需等待 HERE 也能直接开始发送
-        if (target != null && peer?.hostAddress != target.hostAddress) {
-            peer = target
+        if (manual.isNotBlank() && peer?.hostAddress != manual) {
+            peer = addr
             peerSeenAt = System.currentTimeMillis()
-            LinkBus.update { it.copy(peer = target.hostAddress ?: "") }
-            LinkBus.log("使用指定接收端：${target.hostAddress}")
+            LinkBus.update { it.copy(peer = addr.hostAddress ?: "") }
+            LinkBus.log("使用指定接收端：${addr.hostAddress}:$port")
         }
     }
 

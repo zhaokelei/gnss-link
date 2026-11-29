@@ -136,9 +136,62 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     /** 预设区上一次渲染时的状态指纹，用来跳过 10Hz 状态流里的重复刷新 */
     private var presetSig = ""
 
-    /** 把界面事件转成原本的桥接动作，业务逻辑一行都不用改 */
+    /** 界面事件入口：按钮、开关、扫码回调都落到这里，直接在主线程执行业务动作 */
     private fun act(action: String, data: JSONObject = JSONObject()) {
-        Bridge().dispatch(action, data.toString())
+        if (isFinishing || isDestroyed) return
+        try {
+            when (action) {
+                "start" -> if (!LinkBus.status.running) {
+                    configure(data)
+                    withPermission { start(data.optString("role")) }
+                }
+                "stop" -> {
+                    SendService.stop(this)
+                    ReceiveService.stop(this)
+                    LinkBus.reset()
+                }
+                "keepalive" -> setKeepAlive(data.optBoolean("enabled"))
+                "overlay-permission" -> requestOverlayPermission()
+                "mock" -> if (!engine.openMockSettings())
+                    toast("本机没有可用的设置页，请用「命令行授权」里的 adb 命令授权")
+                "battery" -> requestIgnoreBattery()
+                "background" -> openAppSettings()
+                "permissions" -> withPermission { publishChecks() }
+                "recheck" -> publishChecks()
+                "pick-bt" -> withPermission { pickBtDevice() }
+                "probe" -> runProbe()
+                "theme" -> applyThemeMode(data.optString("value", "system"))
+                "autostart" -> {
+                    val on = data.optBoolean("enabled")
+                    Prefs.saveAutoStart(this, on)
+                    LinkBus.log(if (on) "已开启开机自动运行" else "已关闭开机自动运行")
+                    publishConfig()
+                }
+                "copy" -> copyText(data.optString("text"))
+                "track-toggle" -> toggleTrack(data.optBoolean("enabled"))
+                "tracks" -> publishTracks()
+                "track-play" -> playTrack(data.optString("path"))
+                "track-delete" -> deleteTrack(data.optString("path"), data.optBoolean("silent"))
+                "inject-fixed" -> injectFixed(data.optString("key"))
+                "scan" -> startScan()
+                "scan-result" -> handleScanResult(data.optString("raw"))
+                "nmea" -> configureNmea(data.optBoolean("enabled"), data.optInt("port"))
+                "orientation" -> {
+                    val value = data.optString("value", "auto")
+                    Prefs.saveOrientation(this, value)
+                    applyOrientation(value)
+                    publishConfig()
+                }
+                // 自更新
+                "check-update" -> checkUpdate()
+                "download-update" -> downloadUpdate()
+                "skip-version" -> skipVersion(data.optString("tag"))
+                "fetch-log" -> fetchUpdateLog()
+                "open-url" -> openExternalUrl(data.optString("url"))
+            }
+        } catch (e: Exception) {
+            toast("操作未完成：${e.message}")
+        }
     }
 
     private fun bindUi() {
@@ -805,62 +858,6 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         }
     }
 
-    private inner class Bridge {
-        fun dispatch(action: String, payload: String) {
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                try {
-                    val data = JSONObject(payload)
-                    when (action) {
-                        "start" -> if (!LinkBus.status.running) {
-                            configure(data)
-                            withPermission { start(data.optString("role")) }
-                        }
-                        "stop" -> { SendService.stop(this@MainActivity); ReceiveService.stop(this@MainActivity); LinkBus.reset() }
-                        "keepalive" -> setKeepAlive(data.optBoolean("enabled"))
-                        "overlay-permission" -> requestOverlayPermission()
-                        "mock" -> if (!engine.openMockSettings())
-                            toast("本机没有可用的设置页，请用「命令行授权」里的 adb 命令授权")
-                        "battery" -> requestIgnoreBattery()
-                        "background" -> openAppSettings()
-                        "permissions" -> withPermission { publishChecks() }
-                        "recheck" -> publishChecks()
-                        "pick-bt" -> withPermission { pickBtDevice() }
-                        "probe" -> runProbe()
-                        "theme" -> applyThemeMode(data.optString("value", "system"))
-                        "autostart" -> {
-                            val on = data.optBoolean("enabled")
-                            Prefs.saveAutoStart(this@MainActivity, on)
-                            LinkBus.log(if (on) "已开启开机自动运行" else "已关闭开机自动运行")
-                            publishConfig()
-                        }
-                        "copy" -> copyText(data.optString("text"))
-                        "track-toggle" -> toggleTrack(data.optBoolean("enabled"))
-                        "tracks" -> publishTracks()
-                        "track-play" -> playTrack(data.optString("path"))
-                        "track-delete" -> deleteTrack(data.optString("path"), data.optBoolean("silent"))
-                        "inject-fixed" -> injectFixed(data.optString("key"))
-                        "scan" -> startScan()
-                        "scan-result" -> handleScanResult(data.optString("raw"))
-                        "nmea" -> configureNmea(data.optBoolean("enabled"), data.optInt("port"))
-                        "orientation" -> {
-                            val value = data.optString("value", "auto")
-                            Prefs.saveOrientation(this@MainActivity, value)
-                            applyOrientation(value)
-                            publishConfig()
-                        }
-                        // 自更新桥接
-                        "check-update" -> checkUpdate()
-                        "download-update" -> downloadUpdate()
-                        "skip-version" -> skipVersion(data.optString("tag"))
-                        "fetch-log" -> fetchUpdateLog()
-                        "open-url" -> openExternalUrl(data.optString("url"))
-                    }
-                } catch (e: Exception) { toast("操作未完成：${e.message}") }
-            }
-        }
-    }
-
     /** 唯一的界面出口：所有状态都从这里写进原生控件 */
     private fun emit(type: String, data: Any) {
         if (!ready || isDestroyed) return
@@ -1011,6 +1008,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
      * 二维码内容随 IP/端口/房间码变化，且只在「发送端运行中」时才展示——
      * 没跑起来时 IP 可能还没分配到，扫了也连不上。
      */
+    /** 二维码缓存：地址/端口/房间码没变就不重新编码，别让每秒的状态刷新都重画一张图 */
+    private var qrCacheKey = ""
+
     private fun refreshQrCard(running: Boolean) {
         val card = findViewById<LinearLayout>(R.id.qr_card)
         val image = findViewById<ImageView>(R.id.qr_image)
@@ -1038,8 +1038,12 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         // 二维码按屏幕宽度自适应：横屏车机上不要画成巨大的方块
         val target = (minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) * 0.5)
             .toInt().coerceIn(240, 720)
+        val key = "$ip:$port:$sid:$target"
+        // drawable 为空说明视图刚被重建（旋转/切换页面），必须重新画一次
+        if (key == qrCacheKey && image.drawable != null) return
         val bmp = ConnectCode.qrBitmap(ConnectCode.encode(ip, port, sid), target)
         if (bmp != null) {
+            qrCacheKey = key
             image.setImageBitmap(bmp)
         } else {
             image.setImageDrawable(null)
@@ -1082,7 +1086,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 toast(engine.describe().steps)
                 return
             }
-            ReceiveService.start(this, cfg.port, cfg.sid, Prefs.loadInject(this), useBt)
+            ReceiveService.start(this, cfg.port, cfg.sid, Prefs.loadInject(this), useBt, cfg.host)
         } else {
             if (useBt && btMac.isBlank()) { toast("请先在设置中选择蓝牙接收设备"); return }
             SendService.start(this, cfg.host, cfg.port, cfg.sid, cfg.intervalMs, useBt, btMac)

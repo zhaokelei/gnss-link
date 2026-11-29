@@ -21,6 +21,14 @@ object Protocol {
     /** 默认 UDP 端口，与参考项目 gnsslink 保持一致 */
     const val DEFAULT_PORT = 7007
 
+    /**
+     * 固定的发现端口。
+     *
+     * 两台设备可能各自把业务端口改成别的值，但发现报文始终走这个端口，
+     * 这样「端口不一致」不会再导致互相找不到。两端都监听它。
+     */
+    const val DISCOVERY_PORT = 7007
+
     /** NMEA over TCP 的行业约定端口 */
     const val DEFAULT_NMEA_PORT = 10110
 
@@ -56,6 +64,12 @@ object Protocol {
 
     /** 接收端 -> 发送端：应答发现请求，带上自己的地址 */
     const val T_HERE = "HERE"
+
+    /** 接收端 -> 广播：主动寻找发送端（先于发送端启动或发送端换了地址时用） */
+    const val T_FIND = "FIND"
+
+    /** 发送端 -> 接收端：回应 FIND，告诉对方我在，并带上自己的端口 */
+    const val T_SEND = "SEND"
 
     /** 接收端 -> 发送端：拒绝（房间码不匹配等），便于排查 */
     const val T_BYE = "BYE"

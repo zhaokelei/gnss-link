@@ -49,7 +49,9 @@ class MockLocationEngine(private val context: Context) {
     }
 
     private val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-    private val active = mutableListOf<String>()
+
+    /** 注入线程会遍历它，主线程会 prepare/release 改写它，用写时复制避免并发修改异常 */
+    private val active = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     /** 授权机制分档：Android 6.0 是分水岭，之前靠系统开关，之后靠 AppOps */
     enum class Tier { LEGACY, APPOPS }
