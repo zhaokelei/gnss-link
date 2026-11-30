@@ -213,12 +213,18 @@ class BleClient(
         @SuppressLint("MissingPermission")
         override fun onConnectionStateChange(g: BluetoothGatt, status: Int, newState: Int) {
             if (newState == BluetoothProfile.STATE_CONNECTED) {
-                Log.i(TAG, "已连接，开始发现服务")
-                try {
+                Log.i(TAG, "已连接，先协商 MTU")
+                // Android 的 GATT 操作必须串行：requestMtu 和 discoverServices
+                // 连着调，第二个一定返回 false，所以放到 onMtuChanged 里再继续
+                val requested = try {
                     g.requestMtu(DESIRED_MTU)
-                    g.discoverServices()
                 } catch (t: Throwable) {
-                    Log.w(TAG, "discoverServices 失败", t)
+                    Log.w(TAG, "requestMtu 失败", t)
+                    false
+                }
+                if (!requested) {
+                    Log.i(TAG, "MTU 请求未被接受，直接发现服务")
+                    startDiscovery(g)
                 }
             } else {
                 ready = false
@@ -236,6 +242,8 @@ class BleClient(
             // 总包长 = MTU - 3（ATT 头），再减 3 字节分片头才是业务数据
             chunkSize = (mtu - Protocol.BLE_HEADER * 2).coerceIn(1, 512)
             Log.i(TAG, "MTU=$mtu，单片业务上限 $chunkSize")
+            // 协商结束（成功或失败）才继续发现服务，保证 GATT 操作串行
+            startDiscovery(g)
         }
 
         @SuppressLint("MissingPermission")
@@ -284,6 +292,17 @@ class BleClient(
         ) {
             val value = characteristic.value ?: return
             onCharacteristicChanged(g, characteristic, value)
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startDiscovery(g: BluetoothGatt) {
+        try {
+            g.discoverServices()
+        } catch (t: Throwable) {
+            Log.w(TAG, "discoverServices 失败", t)
+            onState(false, "服务发现失败：${t.message}")
+            scheduleRetry()
         }
     }
 
