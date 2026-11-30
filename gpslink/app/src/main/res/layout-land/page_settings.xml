@@ -65,8 +65,20 @@
                     <RadioButton
                         android:id="@+id/mode_bt"
                         style="@style/GnssSeg"
-                        android:text="蓝牙" />
+                        android:text="安卓蓝牙" />
+
+                    <RadioButton
+                        android:id="@+id/mode_ble"
+                        style="@style/GnssSeg"
+                        android:text="通用蓝牙" />
                 </RadioGroup>
+
+                <TextView
+                    android:id="@+id/link_hint"
+                    style="@style/GnssHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="安卓蓝牙只能和安卓互连；通用蓝牙（BLE）可以让 iPhone 作为发送端连进来。" />
 
                 <LinearLayout
                     android:id="@+id/bt_row"

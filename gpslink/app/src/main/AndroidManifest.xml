@@ -84,7 +84,7 @@
             android:launchMode="singleTop"
             android:screenOrientation="unspecified"
             android:resizeableActivity="true"
-            android:configChanges="screenLayout|smallestScreenSize|keyboardHidden|uiMode"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

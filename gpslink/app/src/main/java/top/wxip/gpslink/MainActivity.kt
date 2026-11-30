@@ -425,15 +425,19 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     /** 链路三态：udp / rfcomm / ble。只有 RFCOMM 需要选对端设备 */
     private fun applyModeUi(link: String) {
         val rfcomm = link == "rfcomm"
-        findViewById<LinearLayout>(R.id.bt_row).visibility = if (rfcomm) View.VISIBLE else View.GONE
-        findViewById<Button>(R.id.btn_pick_bt).visibility = if (rfcomm) View.VISIBLE else View.GONE
-        findViewById<TextView>(R.id.link_transport).text = when (link) {
+        // layout / layout-land 是两套文件，容易出现某个控件只在一套里存在。
+        // 这里一律安全调用：缺控件就跳过，绝不能因为一个控件缺失把整个界面搞成不响应。
+        findViewById<LinearLayout>(R.id.bt_row)?.visibility =
+            if (rfcomm) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.btn_pick_bt)?.visibility =
+            if (rfcomm) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.link_transport)?.text = when (link) {
             "rfcomm" -> "蓝牙 RFCOMM"
             "ble" -> "蓝牙 BLE（iPhone 可连）"
-            else -> "UDP / " + findViewById<EditText>(R.id.port).text.toString()
+            else -> "UDP / " + (findViewById<EditText>(R.id.port)?.text?.toString() ?: "")
         }
         val receiving = uiRole == "receiver"
-        findViewById<TextView>(R.id.link_hint).text = when (link) {
+        findViewById<TextView>(R.id.link_hint)?.text = when (link) {
             "ble" -> when {
                 Build.VERSION.SDK_INT < BleServer.MIN_SDK ->
                     "本机系统低于 Android 5.0，不支持 BLE，启动时会自动改用安卓蓝牙。"
@@ -650,6 +654,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             "init" -> {
                 if (d == null) return
                 uiBinding = true
+                // 必须用 finally 复位：中途任何异常都会让 uiBinding 卡在 true，
+                // 之后所有开关与角色切换都会被忽略（表现为整个界面点了没反应）
+                try {
                 findViewById<EditText>(R.id.sid).setText(d.optString("sid", "8888"))
                 findViewById<EditText>(R.id.port).setText(d.optInt("port", Protocol.DEFAULT_PORT).toString())
                 findViewById<EditText>(R.id.host).setText(d.optString("host"))
@@ -695,7 +702,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                     else -> "UDP / " + d.optInt("port")
                 }
                 applyModeUi(link)
-                uiBinding = false
+                } finally {
+                    uiBinding = false
+                }
                 refreshRoleUi()
             }
             "checks" -> {
@@ -1407,12 +1416,47 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     }
 
     /** 应用屏幕方向偏好：车机系统常把界面锁成竖屏，这里给用户一个主动覆盖的入口 */
+    /**
+     * 应用方向设置。
+     *
+     * 这里必须用固定的 LANDSCAPE / PORTRAIT，不能用 SENSOR_LANDSCAPE / SENSOR_PORTRAIT：
+     * SENSOR 系列要靠传感器判断"当前哪个方向算竖"，车机装死在面板上、传感器不报姿态，
+     * 结果是设了竖屏也不转。固定值不依赖传感器，点了就生效。
+     */
     private fun applyOrientation(value: String) {
         requestedOrientation = when (value) {
-            "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            "landscape" -> ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+            "portrait" -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
+    }
+
+    /**
+     * 横竖屏切过来时不重建 Activity（manifest 里已声明 orientation|screenSize），
+     * 但 layout 与 layout-land 是两套文件，必须手动重新 inflate 并把状态重放一遍，
+     * 否则横屏后界面上还是竖屏那一套控件。
+     */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val page = uiPage
+        setContentView(R.layout.activity_main)
+        bindUi()
+        ready = true
+        uiBinding = true
+        findViewById<RadioGroup>(R.id.role)?.check(
+            if (uiRole == "receiver") R.id.role_receive else R.id.role_send
+        )
+        uiBinding = false
+        // 把当前状态整体重放一遍，界面才不会回到初始值
+        publishConfig()
+        publishChecks()
+        publishTracks()
+        publishBtLabel()
+        onStatus(LinkBus.status)
+        publishSatellites()
+        refreshRoleUi()
+        emitLog()
+        showPage(page)
     }
 
     override fun onResume() {
