@@ -236,6 +236,19 @@ class ReceiveService : Service() {
     private var lastError = ""
     private var lastNotifAt = 0L
 
+    /** 首帧注入成功只打一条日志，避免 10Hz 刷屏 */
+    private var loggedFirstInject = false
+
+    /** 连续注入失败次数：累计 10 次（约 1 秒）就尝试重建 provider */
+    private var failStreak = 0
+
+    /** 上一次重建 provider 的时间，避免重建失败后每秒重试 */
+    private var lastRebuildAt = 0L
+
+    /** BLE 丢帧日志的限频：上次打印时的计数与时间 */
+    private var lastBleDropped = 0L
+    private var lastBleDropLogAt = 0L
+
     /** 发送端地址，收到 WHO / LOC 后记住，用来主动发心跳 */
     @Volatile
     private var senderAddr: InetAddress? = null
@@ -729,6 +742,9 @@ class ReceiveService : Service() {
 
     private fun start() {
         running = true
+        // 新一轮接收：首帧注入日志与失败计数重新开始
+        loggedFirstInject = false
+        failStreak = 0
         startedAt = System.currentTimeMillis()
         acquireWakeLock()
         // 接收会话自带秒级 ticker（含回读校验），自检用的那个就不需要了，避免双份 LinkBus 更新
@@ -895,6 +911,16 @@ class ReceiveService : Service() {
                         verifyDeltaM = delta
                     )
                 }
+                // BLE 分片丢帧诊断：计数有增长、且距上次打印超过 5 秒，才写一条，避免刷屏
+                ble?.let { b ->
+                    val d = b.droppedFrames
+                    val t = SystemClock.elapsedRealtime()
+                    if (d != lastBleDropped && t - lastBleDropLogAt > 5_000) {
+                        lastBleDropped = d
+                        lastBleDropLogAt = t
+                        LinkBus.log("BLE 丢帧累计 $d")
+                    }
+                }
                 h.postDelayed(this, 1000)
             }
         }
@@ -1005,12 +1031,48 @@ class ReceiveService : Service() {
     }
 
     private fun injectNow(f: LocationFrame) {
-        if (engine.inject(f, satStats)) {
-            lastInjected = f
-        } else {
-            logOnce("注入失败，请检查模拟位置授权是否被系统回收")
+        try {
+            if (engine.inject(f, satStats)) {
+                lastInjected = f
+                failStreak = 0
+                if (!loggedFirstInject) {
+                    loggedFirstInject = true
+                    val provider = engine.activeProviders.joinToString("/").ifEmpty { "未知" }
+                    LinkBus.log(
+                        "注入开始 · provider=$provider · 坐标 (${fmt6(f.lat)}, ${fmt6(f.lon)})"
+                    )
+                }
+                return
+            }
+            // 注入失败：把 engine 记下的具体 provider 与异常一起抛给日志
+            logOnce("注入失败：${engine.lastError ?: "未知原因"}")
+            failStreak++
+            if (failStreak >= 10) {
+                failStreak = 0
+                val now = SystemClock.elapsedRealtime()
+                // 重建最多 10 秒一次：授权没恢复时不能每秒重建一次刷日志
+                if (now - lastRebuildAt > 10_000) {
+                    lastRebuildAt = now
+                    LinkBus.log("模拟位置被系统回收，正在尝试重建 provider")
+                    try {
+                        engine.prepare()
+                        // 重建后允许同一条失败信息再次记录，便于后续排查
+                        lastError = ""
+                        loggedFirstInject = false
+                        LinkBus.log("provider 重建成功：${engine.activeProviders.joinToString("/")}")
+                    } catch (t: Throwable) {
+                        logOnce("重建 provider 失败：${t.message ?: "未知错误"}，请重新授予模拟位置权限")
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            // 单帧注入异常不能冒泡到接收 loop（那里会 sleep 200ms，连带丢后续包）
+            logOnce("单帧注入失败：${t.message}")
         }
     }
+
+    /** 坐标日志统一保留 6 位小数，和界面上的显示精度一致 */
+    private fun fmt6(v: Double): String = String.format(java.util.Locale.US, "%.6f", v)
 
     private fun stopAll() {
         // clearFixed 里已经停过一次，onDestroy 再来一次时直接返回：
@@ -1051,6 +1113,10 @@ class ReceiveService : Service() {
         lastFrame = null
         lastInjected = null
         lastFrameElapsed = 0
+        // 下次启动重新打“注入开始”，失败计数也归零
+        loggedFirstInject = false
+        failStreak = 0
+        lastRebuildAt = 0L
         offsetLat = 0.0
         offsetLon = 0.0
         if (TrackRecorder.isRecording) {
@@ -1314,7 +1380,15 @@ class ReceiveService : Service() {
                     logOnce("房间码不匹配，已忽略来自 ${from?.hostAddress ?: "蓝牙"} 的数据")
                     return
                 }
-                val frame = LocationFrame.fromJson(o) ?: return
+                // 单帧解析失败（例如字段为 JSON null 时 getDouble 抛异常）只丢这一帧：
+                // 异常不能冒泡到 loop 级 catch，那里会 sleep 200ms 连带丢掉后续包
+                val parsed = try {
+                    LocationFrame.fromJson(o)
+                } catch (e: Exception) {
+                    logOnce("单帧解析失败：${e.message}")
+                    null
+                }
+                val frame = parsed ?: return
                 onFrame(frame)
 
                 val seq = o.optLong("seq", 0L)

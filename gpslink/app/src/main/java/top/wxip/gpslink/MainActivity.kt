@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.method.ScrollingMovementMethod
 import android.view.View
 import android.widget.Button
 import android.widget.EditText
@@ -552,6 +553,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         }
         presetSig = ""          // 按钮是新建的，强制下一行把状态刷上去
         syncPresetState()
+
+        // 日志区保留最多 500 行历史，允许竖向滚动查看（否则超出一屏就看不到了）
+        findViewById<TextView>(R.id.logs).movementMethod = ScrollingMovementMethod.getInstance()
     }
 
     /**
@@ -844,7 +848,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                     (0 until arr.length()).map { arr.optString(it) }
                 } ?: emptyList()
                 findViewById<TextView>(R.id.logs).text =
-                    if (lines.isEmpty()) "暂无日志" else lines.takeLast(80).joinToString("\n")
+                    if (lines.isEmpty()) "暂无日志" else lines.takeLast(500).joinToString("\n")
             }
             "tracks" -> {
                 val arr = d?.optJSONArray("items") ?: (data as? JSONArray)
@@ -1465,9 +1469,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         publishChecks()
         syncOverlay()
         publishBtLabel()
-        if (!LinkBus.status.running) {
-            try { engine.release() } catch (_: Exception) { }
-        }
+        // provider 是系统级共享资源，它的创建/撤销只由 ReceiveService 负责：
+        // 这里曾经按“服务没在跑”就 release()，但 running 只是内存里的状态位，
+        // 服务刚 stopSelf、或状态尚未置位的窗口里会误拆服务正在用的 provider，
+        // 导致注入突然失效。Activity 不参与 provider 生命周期。
         if (hasLocationPermission()) satMonitor.start()
     }
 
@@ -1525,7 +1530,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
     override fun onLog(line: String) {
         logLines.addLast(line)
-        while (logLines.size > 40) logLines.removeFirst()
+        while (logLines.size > 500) logLines.removeFirst()
         emitLog()
     }
 

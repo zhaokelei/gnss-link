@@ -53,6 +53,14 @@ class MockLocationEngine(private val context: Context) {
     /** 注入线程会遍历它，主线程会 prepare/release 改写它，用写时复制避免并发修改异常 */
     private val active = java.util.concurrent.CopyOnWriteArrayList<String>()
 
+    /**
+     * 最近一次注入失败的具体原因（失败的 provider + 异常信息）；注入成功时清空。
+     * 注入本身只返回 Boolean，具体原因留在这里给上层写诊断日志。
+     */
+    @Volatile
+    var lastError: String? = null
+        private set
+
     /** 授权机制分档：Android 6.0 是分水岭，之前靠系统开关，之后靠 AppOps */
     enum class Tier { LEGACY, APPOPS }
 
@@ -305,16 +313,23 @@ class MockLocationEngine(private val context: Context) {
     /** 注入一帧；stats 会作为 extras 挂到 Location 上，供下游应用读取卫星数 */
     fun inject(frame: LocationFrame, stats: SatStats? = null): Boolean {
         var ok = false
+        var failure: String? = null
         for (name in active) {
             try {
                 lm.setTestProviderLocation(name, frame.toLocation(name, stats))
                 ok = true
             } catch (t: Throwable) {
+                // 记下具体是哪个 provider 失败、失败原因，供上层诊断日志使用
+                failure = "$name: ${t.message ?: t.javaClass.simpleName}"
                 Log.w(TAG, "inject into $name failed: ${t.message}")
             }
         }
+        lastError = if (ok) null else (failure ?: "没有可用的模拟位置 provider（未初始化）")
         return ok
     }
+
+    /** 当前真正挂上去的 provider 名，供日志显示注入目标 */
+    val activeProviders: List<String> get() = active.toList()
 
     data class ReadBack(
         val lat: Double,
