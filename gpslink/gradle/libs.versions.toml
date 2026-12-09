@@ -9,6 +9,8 @@ lifecycle = "2.8.4"
 # 扫码：4.3.0 默认 minSdk 24，配 core 3.3.0 可兼容 API 19
 zxingEmbedded = "4.3.0"
 zxingCore = "3.3.0"
+# Shizuku：免 root 拿 shell 权限（关闭系统融合定位用）
+shizuku = "13.1.5"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -18,6 +20,9 @@ androidx-constraintlayout = { group = "androidx.constraintlayout", name = "const
 androidx-lifecycle-service = { group = "androidx.lifecycle", name = "lifecycle-service", version.ref = "lifecycle" }
 zxing-embedded = { group = "com.journeyapps", name = "zxing-android-embedded", version.ref = "zxingEmbedded" }
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxingCore" }
+# api 的 minSdk 是 24、provider 是 23，项目 minSdk 19，靠 manifest 的 tools:overrideLibrary 放行
+shizuku-api = { group = "dev.rikka.shizuku", name = "api", version.ref = "shizuku" }
+shizuku-provider = { group = "dev.rikka.shizuku", name = "provider", version.ref = "shizuku" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

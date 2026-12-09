@@ -630,7 +630,11 @@ class ReceiveService : Service() {
                     lon = place.lon,
                     altitude = 30.0,
                     accuracy = 5f,
-                    speed = 0f,
+                    // speed 不能给 0：speed=0 + bearing=0 会被导航 App 判定为「完全静止」，
+                    // 更容易回落到网络/融合定位。0.3m/s（约 1km/h）视觉上仍是静止，
+                    // 但对定位引擎来说是「缓慢移动」。1.5 秒的 extrapolate 上限内位移仅 0.45m，无可见漂移。
+                    speed = 0.3f,
+                    // 固定点没有真实位移，航向无意义，保持 0
                     bearing = 0f,
                     verticalAccuracy = 5f,
                     speedAccuracy = 0.5f,
@@ -1108,6 +1112,21 @@ class ReceiveService : Service() {
         ble = null
         try {
             engine.release()
+        } catch (_: Throwable) {
+        }
+        // 退出前把系统定位模式还原：否则用户关了应用，手机还停在「仅 GPS」，
+        // 室内没有卫星信号时会表现为「完全定不了位」，很容易被当成故障
+        try {
+            if (MockLocationEngine.fusedDisabledByUs) {
+                val ok = engine.restoreFusedLocationViaShizuku()
+                LinkBus.log(
+                    when (ok) {
+                        true -> "已恢复系统高精度定位（location_mode=3）"
+                        false -> "恢复高精度定位失败，请手动在设置中开启"
+                        else -> "Shizuku 不可用，无法恢复定位模式，请手动检查系统定位设置"
+                    }
+                )
+            }
         } catch (_: Throwable) {
         }
         lastFrame = null

@@ -2,6 +2,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!--
+      Shizuku 的 api 要求 minSdk 24、provider 要求 23，本项目是 19。
+      overrideLibrary 只是让 manifest 合并放行，不会抬高本项目的 minSdk：
+      低版本设备上 ShizukuHelper 会直接返回「不可用」，相关类不会被加载。
+    -->
+    <uses-sdk
+        android:minSdkVersion="19"
+        tools:overrideLibrary="rikka.shizuku.api,rikka.shizuku.provider,rikka.shizuku.shared,rikka.shizuku.aidl" />
+
     <!-- 网络：UDP 收发 + 局域网广播发现 + GitHub 更新检查/下载 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -66,6 +75,9 @@
         android:name="android.permission.ACCESS_MOCK_LOCATION"
         tools:ignore="MockLocation,ProtectedPermissions" />
 
+    <!-- Shizuku：经用户授权后以 shell 身份执行 settings 命令，关闭系统融合定位 -->
+    <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
+
     <application
         android:name="androidx.multidex.MultiDexApplication"
         android:allowBackup="true"
@@ -107,6 +119,17 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Shizuku 13.x 必需：用来接收 binder，缺少它 Shizuku.pingBinder() 永远为 false。
+             exported 必须是 true —— Shizuku 是另一个应用（不同 uid），非导出 provider 它访问不到，
+             授权握手会直接失败；访问范围由 INTERACT_ACROSS_USERS_FULL 限制，普通应用进不来。 -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:enabled="true"
+            android:exported="true"
+            android:multiprocess="false"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
 
         <service
             android:name=".service.SendService"

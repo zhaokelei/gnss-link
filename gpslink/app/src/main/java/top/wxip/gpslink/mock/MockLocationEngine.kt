@@ -46,6 +46,16 @@ class MockLocationEngine(private val context: Context) {
             add(LocationManager.NETWORK_PROVIDER)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(PROVIDER_FUSED)
         }
+
+        /**
+         * 当前是否由我们把系统切成了「仅 GPS」（location_mode=1）。
+         *
+         * 放 companion 里而不是实例字段：界面用的 engine 和服务里的 engine 是两个实例，
+         * 服务停止时要能读到界面刚刚设置的状态，否则用户退出后系统会一直停在仅 GPS 模式。
+         */
+        @Volatile
+        var fusedDisabledByUs = false
+            private set
     }
 
     private val lm = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
@@ -389,6 +399,30 @@ class MockLocationEngine(private val context: Context) {
             }
         }
         active.clear()
+    }
+
+    /**
+     * 用 Shizuku 关掉系统融合定位（location_mode=1，仅设备/GPS）。
+     *
+     * 为什么需要：addTestProvider 只能顶替 LocationManager 里的 gps/network/fused 入口，
+     * 顶不掉 GMS FusedLocationProvider 自己的 Wi-Fi+基站引擎。把 location_mode 切成
+     * 「仅 GPS」等于断掉融合定位的数据来源，导航 App 就拿不到真实位置了。
+     *
+     * @return null = Shizuku 不可用/未授权；true/false = 命令执行结果
+     */
+    fun disableFusedLocationViaShizuku(): Boolean? {
+        val ok = ShizukuHelper.setLocationMode(1) ?: return null
+        if (ok) fusedDisabledByUs = true
+        Log.i(TAG, "disableFusedLocation -> $ok")
+        return ok
+    }
+
+    /** 恢复高精度模式（location_mode=3），同样需要 Shizuku */
+    fun restoreFusedLocationViaShizuku(): Boolean? {
+        val ok = ShizukuHelper.setLocationMode(3) ?: return null
+        if (ok) fusedDisabledByUs = false
+        Log.i(TAG, "restoreFusedLocation -> $ok")
+        return ok
     }
 
     private fun appLabel(): String = try {

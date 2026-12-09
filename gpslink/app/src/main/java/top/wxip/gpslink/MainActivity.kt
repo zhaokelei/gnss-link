@@ -41,6 +41,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import top.wxip.gpslink.core.*
 import top.wxip.gpslink.mock.MockLocationEngine
+import top.wxip.gpslink.mock.ShizukuHelper
 import top.wxip.gpslink.service.ReceiveService
 import top.wxip.gpslink.service.SendService
 import top.wxip.gpslink.transport.BleServer
@@ -115,6 +116,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         onStatus(LinkBus.status)
         publishSatellites()
         emitLog()
+        // Shizuku 的 binder 就绪/授权结果都是跨进程异步回调，注册一次即可覆盖整个页面生命周期
+        ShizukuHelper.startObserving { uiHandler.post { refreshShizukuUi() } }
         // 旋转会重建 Activity，页签要回到用户原来那一页
         showPage(savedInstanceState?.getString(KEY_PAGE) ?: uiPage)
     }
@@ -224,6 +227,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<Button>(R.id.btn_background).setOnClickListener { act("background") }
         findViewById<Button>(R.id.btn_battery).setOnClickListener { act("battery") }
         findViewById<Button>(R.id.btn_recheck).setOnClickListener { act("recheck") }
+        findViewById<Button>(R.id.btn_shizuku).setOnClickListener { onShizukuClick() }
         findViewById<Button>(R.id.btn_copy_adb).setOnClickListener {
             act("copy", JSONObject().put("text", findViewById<TextView>(R.id.adb_cmd).text.toString()))
         }
@@ -1172,6 +1176,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         private const val REQ_SCAN = 0x5CA1
         private const val KEY_PAGE = "ui_page"
         private const val KEY_ROLE = "ui_role"
+        /** Shizuku 授权请求码，回调里只用来区分是不是自己发起的请求 */
+        private const val SHIZUKU_REQUEST_CODE = 1001
 
         // 更新日志走 CDN，固定 URL 会被缓存住导致迟迟收不到新版本提示，
         // 每次请求带上时间戳，让 CDN 按不同 URL 处理，始终回源。
@@ -1485,6 +1491,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
     override fun onDestroy() {
         LinkBus.remove(this)
+        // 静态监听器会持有本 Activity 的回调，页面销毁必须摘掉
+        ShizukuHelper.stopObserving()
         satMonitor.stop()
         rateProbe.stop()
         uiHandler.removeCallbacks(remoteExpiry)
@@ -1586,6 +1594,107 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             .put("adbCheck", access.adbCheck)
             .put("steps", access.steps)
             .put("why", access.why))
+        refreshShizukuUi()
+    }
+
+    /**
+     * Shizuku 区块的四态渲染：未安装 / 待授权 / 已授权可关闭 / 已关闭可恢复。
+     *
+     * 每次都重新问一遍 Shizuku，而不是缓存本地布尔值 —— 授权是跨进程事件，
+     * 用户可能刚在 Shizuku 弹窗里点了允许，界面必须立刻反映出来。
+     * 注意这里只查 binder 与权限（纯内存/一次 Binder 调用），不执行 shell 命令，
+     * 避免在主线程上等一个子进程。
+     */
+    private fun refreshShizukuUi() {
+        if (!ready || isDestroyed) return
+        val btn = findViewById<Button>(R.id.btn_shizuku) ?: return
+        val state = findViewById<TextView>(R.id.shizuku_state) ?: return
+        val tag = findViewById<TextView>(R.id.shizuku_tag)
+        val available = ShizukuHelper.isAvailable()
+        val granted = available && ShizukuHelper.hasPermission()
+        val disabled = MockLocationEngine.fusedDisabledByUs
+
+        fun badge(text: String, colorRes: Int, bgRes: Int) {
+            tag?.apply {
+                this.text = text
+                setTextColor(ContextCompat.getColor(context, colorRes))
+                setBackgroundResource(bgRes)
+            }
+        }
+
+        when {
+            !available -> {
+                btn.text = "Shizuku 未安装"
+                state.text = "未检测到 Shizuku 服务。安装并启动 Shizuku 后回到本页即可识别。"
+                badge("未安装", R.color.text_secondary, R.drawable.bg_tag_idle)
+            }
+            !granted -> {
+                btn.text = "请求 Shizuku 授权"
+                state.text = "已检测到 Shizuku，尚未授权。点按钮后在弹窗里选「允许」。"
+                badge("待授权", R.color.warn, R.drawable.bg_tag_warn)
+            }
+            disabled -> {
+                btn.text = "恢复高精度定位"
+                state.text = "融合定位已关闭（location_mode=1）。导航 App 拿不到 Wi-Fi/基站位置，注入点不会被覆盖。"
+                badge("已开启", R.color.ok, R.drawable.bg_tag_ok)
+            }
+            else -> {
+                btn.text = "关闭融合定位"
+                state.text = "已授权。关闭后系统只保留 GPS/传感器定位，退出接收服务时自动恢复。"
+                badge("可增强", R.color.brand, R.drawable.bg_tag)
+            }
+        }
+    }
+
+    /**
+     * Shizuku 按钮的唯一入口：未安装→引导安装，未授权→申请，已授权→切换 location_mode。
+     * 执行 shell 命令必须离开主线程（要跨进程等子进程退出），结果回到主线程再刷 UI。
+     */
+    private fun onShizukuClick() {
+        if (!ShizukuHelper.isAvailable()) {
+            LinkBus.log("未检测到 Shizuku，无法关闭融合定位")
+            toast("请先安装并启动 Shizuku，授权后再回来")
+            openExternalUrl("https://shizuku.rikka.app/")
+            return
+        }
+        if (!ShizukuHelper.hasPermission()) {
+            LinkBus.log("正在请求 Shizuku 授权…")
+            ShizukuHelper.requestPermission(SHIZUKU_REQUEST_CODE)
+            toast("请在 Shizuku 弹窗中允许授权")
+            return
+        }
+        val disable = !MockLocationEngine.fusedDisabledByUs
+        LinkBus.log(if (disable) "正在用 Shizuku 关闭系统融合定位…" else "正在恢复系统高精度定位…")
+        thread {
+            val ok = try {
+                if (disable) engine.disableFusedLocationViaShizuku()
+                else engine.restoreFusedLocationViaShizuku()
+            } catch (t: Throwable) {
+                LinkBus.log("Shizuku 命令异常：${t.message}")
+                null
+            }
+            uiHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                when (ok) {
+                    null -> {
+                        LinkBus.log("Shizuku 命令未执行：${ShizukuHelper.lastError ?: "服务不可用或未授权"}")
+                        toast("Shizuku 不可用，操作未执行")
+                    }
+                    false -> {
+                        LinkBus.log("Shizuku 命令被拒绝：${ShizukuHelper.lastError ?: "退出码非 0"}")
+                        toast("执行失败，请确认 Shizuku 仍在运行")
+                    }
+                    true -> {
+                        LinkBus.log(
+                            if (disable) "已关闭融合定位（location_mode=1，仅 GPS/传感器）"
+                            else "已恢复高精度定位（location_mode=3）"
+                        )
+                        toast(if (disable) "已关闭融合定位" else "已恢复高精度定位")
+                    }
+                }
+                refreshShizukuUi()
+            }
+        }
     }
 
     /** Android 10 起「始终允许」必须由用户在设置页手动开启，无法用运行时弹窗申请 */

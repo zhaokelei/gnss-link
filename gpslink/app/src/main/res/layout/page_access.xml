@@ -143,6 +143,53 @@
 
         <LinearLayout style="@style/GnssCard">
 
+            <LinearLayout style="@style/GnssSectionRow">
+
+                <TextView
+                    style="@style/GnssCardTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Shizuku 增强（可选）" />
+
+                <TextView
+                    android:id="@+id/shizuku_tag"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_tag_idle"
+                    android:paddingLeft="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingRight="10dp"
+                    android:paddingBottom="4dp"
+                    android:text="未检测"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="@dimen/caption_text" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/GnssHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="用 Shizuku 关闭系统融合定位，可避免导航 App 用 Wi-Fi/基站位置覆盖注入点。需已安装 Shizuku 并授权。" />
+
+            <TextView
+                android:id="@+id/shizuku_state"
+                style="@style/GnssHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="正在检测 Shizuku…" />
+
+            <Button
+                android:id="@+id/btn_shizuku"
+                style="@style/GnssBtn"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/touch_min"
+                android:layout_marginTop="10dp"
+                android:text="检测中…" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/GnssCard">
+
             <TextView
                 style="@style/GnssCardTitle"
                 android:layout_width="wrap_content"
