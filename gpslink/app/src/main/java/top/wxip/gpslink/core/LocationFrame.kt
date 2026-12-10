@@ -51,6 +51,7 @@ data class LocationFrame(
         put("bacc", bearingAccuracy.toDouble().round(2))
         put("tms", timeMs)
         put("age", srcAgeMs)
+        put("stale", if (srcAgeMs > 5000) 1 else 0)
     }
 
     /**
@@ -139,9 +140,15 @@ data class LocationFrame(
             bearingAccuracy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                 loc.hasBearingAccuracy()) loc.bearingAccuracyDegrees else 0f,
             timeMs = System.currentTimeMillis(),
-            srcAgeMs = if (loc.time > 0) {
-                (System.currentTimeMillis() - loc.time).coerceIn(0L, 60_000L)
-            } else 0L
+            srcAgeMs = when {
+                // 单调时钟不受系统校时影响，两端不存在时钟偏差
+                loc.elapsedRealtimeNanos > 0 ->
+                    ((SystemClock.elapsedRealtimeNanos() - loc.elapsedRealtimeNanos) / 1_000_000L)
+                        .coerceIn(0L, 30_000L)
+                loc.time > 0 ->
+                    (System.currentTimeMillis() - loc.time).coerceIn(0L, 30_000L)
+                else -> 0L
+            }
         )
 
         fun fromJson(o: JSONObject): LocationFrame? {

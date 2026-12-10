@@ -155,6 +155,9 @@ class SendService : Service(), LocationListener {
     @Volatile
     private var lastLocSentAt = 0L
 
+    /** 上一次定位的采集时刻，用来判断 GPS 是否出了新点 */
+    private var lastFixTimeMs = 0L
+
     /** 采样间隔（毫秒）：1000=1Hz / 500=2Hz / 200=5Hz / 100=10Hz */
     private var sampleIntervalMs = Protocol.DEFAULT_INTERVAL_MS
 
@@ -499,6 +502,13 @@ class SendService : Service(), LocationListener {
         } else if (now - lastGpsFixAt < 5000) {
             return
         }
+
+        // 定位时刻没变 = GPS 没出新点（系统重复回调旧值）：
+        // 降到最多 2 秒补发一次，既让接收端知道链路还活着，
+        // 又不会把同一帧当成新数据反复推送、掩盖「源已停止更新」。
+        val sameFix = location.time > 0 && location.time == lastFixTimeMs
+        lastFixTimeMs = location.time
+        if (sameFix && System.currentTimeMillis() - lastLocSentAt < 2000) return
 
         val frame = LocationFrame.fromLocation(location)
 
