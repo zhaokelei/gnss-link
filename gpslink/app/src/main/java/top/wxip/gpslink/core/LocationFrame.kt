@@ -131,8 +131,12 @@ data class LocationFrame(
             lon = loc.longitude,
             altitude = if (loc.hasAltitude()) loc.altitude else 0.0,
             accuracy = if (loc.hasAccuracy()) loc.accuracy else 5f,
-            speed = if (loc.hasSpeed()) loc.speed else 0f,
-            bearing = if (loc.hasBearing()) loc.bearing else 0f,
+            // 静止时 GPS 的多普勒测速会随机抖动在 0~1.5km/h 之间（位置不动、速度在跳）。
+            // 低于 0.5m/s（1.8km/h）直接归零：停车/站立时速度稳定显示 0，
+            // 又不影响真实低速移动（步行约 1.4m/s 远高于阈值）。
+            speed = if (loc.hasSpeed() && loc.speed >= 0.5f) loc.speed else 0f,
+            // 速度归零时航向没有意义，一并归零，避免 UI 上航向乱转
+            bearing = if (loc.hasBearing() && loc.hasSpeed() && loc.speed >= 0.5f) loc.bearing else 0f,
             verticalAccuracy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                 loc.hasVerticalAccuracy()) loc.verticalAccuracyMeters else 0f,
             speedAccuracy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
