@@ -141,6 +141,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     /** 预设区上一次渲染时的状态指纹，用来跳过 10Hz 状态流里的重复刷新 */
     private var presetSig = ""
 
+    /** 本机自测（发→127.0.0.1→本机接收端）是否由这个按钮拉起 */
+    private var localLoopRunning = false
+
     /** 界面事件入口：按钮、开关、扫码回调都落到这里，直接在主线程执行业务动作 */
     private fun act(action: String, data: JSONObject = JSONObject()) {
         if (isFinishing || isDestroyed) return
@@ -153,8 +156,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 "stop" -> {
                     SendService.stop(this)
                     ReceiveService.stop(this)
+                    stopLocalLoopServices()
                     LinkBus.reset()
                 }
+                "local-loop" -> if (localLoopRunning) act("stop") else startLocalLoop()
                 "keepalive" -> setKeepAlive(data.optBoolean("enabled"))
                 "overlay-permission" -> requestOverlayPermission()
                 "mock" -> if (!engine.openMockSettings())
@@ -219,6 +224,11 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         // start 的点击行为由 renderRunState 统一接管（未运行时启动、运行中则停止）
         renderRunState(LinkBus.status.running, LinkBus.status.role.name)
         findViewById<Button>(R.id.stop).setOnClickListener { act("stop") }
+        // 本机自测：同一个按钮既启动也停止，文案跟着状态走
+        findViewById<Button>(R.id.local_loop).apply {
+            text = if (localLoopRunning) "停止自测" else "本机自测"
+            setOnClickListener { act("local-loop") }
+        }
         findViewById<Button>(R.id.btn_scan).setOnClickListener { startScan() }
 
         // 授权页
@@ -1165,6 +1175,60 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 this, cfg.host, cfg.port, cfg.sid, cfg.intervalMs, Prefs.loadLink(this), btMac
             )
         }
+    }
+
+    /**
+     * 本机自测：同一台手机上先开接收端（监听 7007），再把发送端指向 127.0.0.1:7007，
+     * 形成「自己发 → 自己收 → 自己注入」的闭环，用来单机验证整条链路。
+     *
+     * 两个服务同时跑的前提：
+     * 1. 接收端必须监听 7007（发送端要发到这里）；
+     * 2. 发送端不能再绑 7007，否则同机端口冲突 —— 由 SendService 的 localLoop 走随机端口解决；
+     * 3. 链路固定用 UDP，蓝牙模式下自己连不上自己。
+     */
+    private fun startLocalLoop() {
+        if (localLoopRunning) {
+            toast("正在本机自测中")
+            return
+        }
+        // 与接收端一致：注入位置需要本机是模拟位置应用
+        if (!engine.isSelectedAsMockApp()) {
+            publishChecks()
+            toast(engine.describe().steps)
+            return
+        }
+        val cfg = Prefs.loadSend(this)
+        ReceiveService.start(
+            this, Protocol.DEFAULT_PORT, cfg.sid, Prefs.loadInject(this), "udp", ""
+        )
+        LinkBus.log("本机自测：接收端已监听 127.0.0.1:${Protocol.DEFAULT_PORT}")
+        localLoopRunning = true
+        findViewById<Button>(R.id.local_loop)?.text = "停止自测"
+        // 让接收端先把 7007 绑好，再起发送端，避免抢端口
+        uiHandler.postDelayed({
+            if (!localLoopRunning) return@postDelayed
+            SendService.start(
+                this, "127.0.0.1", Protocol.DEFAULT_PORT, cfg.sid, cfg.intervalMs, "udp", "",
+                localLoop = true
+            )
+            LinkBus.log("本机自测已启动：发→127.0.0.1:${Protocol.DEFAULT_PORT}→本机接收端→注入")
+        }, 600L)
+    }
+
+    /** 本机自测模式下停止时，两个服务都要显式停掉，避免有一个残留 */
+    private fun stopLocalLoopServices() {
+        if (!localLoopRunning) return
+        localLoopRunning = false
+        findViewById<Button>(R.id.local_loop)?.text = "本机自测"
+        try {
+            stopService(Intent(this, ReceiveService::class.java))
+        } catch (_: Throwable) {
+        }
+        try {
+            stopService(Intent(this, SendService::class.java))
+        } catch (_: Throwable) {
+        }
+        LinkBus.log("本机自测已停止")
     }
 
     /* ==================== 自更新（HTTP） ====================

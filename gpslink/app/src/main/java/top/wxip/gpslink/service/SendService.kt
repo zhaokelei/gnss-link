@@ -69,6 +69,13 @@ class SendService : Service(), LocationListener {
         const val EXTRA_LINK = "link"
         const val EXTRA_MAC = "mac"
 
+        /** 本机自测：接收端与发送端在同一台手机上，发送端不绑固定发现端口 */
+        const val EXTRA_LOCAL_LOOP = "local_loop"
+
+        /**
+         * @param localLoop 本机自测模式。为 true 时发送端改用随机端口，
+         *        把 7007 让给同机的接收端；默认 false，原有调用处行为不变。
+         */
         fun start(
             ctx: Context,
             host: String,
@@ -76,7 +83,8 @@ class SendService : Service(), LocationListener {
             sid: String,
             intervalMs: Int,
             link: String,
-            btMac: String
+            btMac: String,
+            localLoop: Boolean = false
         ) {
             val i = Intent(ctx, SendService::class.java).apply {
                 action = ACTION_START
@@ -87,6 +95,7 @@ class SendService : Service(), LocationListener {
                 putExtra(EXTRA_LINK, link)
                 putExtra(EXTRA_USE_BT, link == "rfcomm")
                 putExtra(EXTRA_MAC, btMac)
+                putExtra(EXTRA_LOCAL_LOOP, localLoop)
             }
             ContextCompat.startForegroundService(ctx, i)
         }
@@ -124,6 +133,9 @@ class SendService : Service(), LocationListener {
 
     /** 手动指定的接收端 IP；为空则走局域网广播自动发现 */
     private var manualHost: String = ""
+
+    /** 本机自测模式：接收端就在同一进程/同一台手机上，7007 已被占用 */
+    private var localLoop = false
 
     /**
      * 一旦发现过接收端就记住它，不再因为丢几个包就清空。
@@ -217,6 +229,7 @@ class SendService : Service(), LocationListener {
                 ?: if (intent.getBooleanExtra(EXTRA_USE_BT, false)) "rfcomm" else "udp"
             useBt = link != "udp"
             btMac = intent.getStringExtra(EXTRA_MAC).orEmpty()
+            localLoop = intent.getBooleanExtra(EXTRA_LOCAL_LOOP, false)
             Prefs.saveSend(this, manualHost, peerPort, sid, sampleIntervalMs)
         } else {
             // 被系统回收后重启，intent 为 null，从偏好里恢复
@@ -375,11 +388,20 @@ class SendService : Service(), LocationListener {
                 // 绑定固定发现端口：接收端先启动时靠主动广播 FIND 找人，
                 // 随机端口收不到广播，必须有个公认的入口。
                 // 被占用（极端情况）就退回随机端口，单向发现仍然可用。
-                socket = try {
-                    DatagramSocket(Protocol.DISCOVERY_PORT)
-                } catch (_: Throwable) {
+                //
+                // 本机自测（localLoop）例外：同一台手机上接收端已经监听了 7007，
+                // 这里再去绑就会冲突（后绑的一方失败），所以直接开随机端口——
+                // 目标地址固定是 127.0.0.1，不需要靠广播发现。
+                val s = if (localLoop) {
                     DatagramSocket()
-                }.apply {
+                } else {
+                    try {
+                        DatagramSocket(Protocol.DISCOVERY_PORT)
+                    } catch (_: Throwable) {
+                        DatagramSocket()
+                    }
+                }
+                socket = s.apply {
                     broadcast = true
                     reuseAddress = true
                     soTimeout = 800
@@ -413,7 +435,8 @@ class SendService : Service(), LocationListener {
         } else if (link == "rfcomm") {
             LinkBus.log("发送端启动（蓝牙 RFCOMM）：目标 $btMac，房间码 $sid")
         } else {
-            LinkBus.log("发送端启动（局域网）：端口 $peerPort，房间码 $sid，本机 ${NetInfo.localIpv4()}")
+            val tail = if (localLoop) "（本机自测：发往 127.0.0.1）" else ""
+            LinkBus.log("发送端启动（局域网）：端口 $peerPort，房间码 $sid，本机 ${NetInfo.localIpv4()}$tail")
         }
 
         main.post { registerLocation() }

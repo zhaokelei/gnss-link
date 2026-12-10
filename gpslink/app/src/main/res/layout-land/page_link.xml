@@ -128,6 +128,21 @@
                         android:enabled="false"
                         android:text="停止" />
                 </LinearLayout>
+
+                <Button
+                    android:id="@+id/local_loop"
+                    style="@style/GnssBtn"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/touch_min"
+                    android:layout_marginTop="10dp"
+                    android:text="本机自测" />
+
+                <TextView
+                    android:id="@+id/local_loop_hint"
+                    style="@style/GnssHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="同一台手机自己发自己收，用于单机验证。默认发送到 127.0.0.1:7007" />
             </LinearLayout>
 
             <LinearLayout
