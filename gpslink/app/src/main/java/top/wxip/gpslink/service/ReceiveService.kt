@@ -261,9 +261,11 @@ class ReceiveService : Service() {
     private var warnedSilent = false
 
     /** 最近一帧注入值，用来和系统回读值比对 */
+    @Volatile
     private var lastFrame: LocationFrame? = null
 
     /** 收到该帧时的本机 elapsedRealtime，用来算源点年龄（不依赖两端时钟同步） */
+    @Volatile
     private var lastFrameElapsed = 0L
 
     /** 最近一次真正注入系统的位置（可能是外推出来的，不一定等于 lastFrame） */
@@ -277,8 +279,11 @@ class ReceiveService : Service() {
     private var satStats: SatStats = SatStats.EMPTY
 
     /** 换帧时的残差，400ms 内线性衰减到 0，避免每秒"跳一下" */
+    @Volatile
     private var offsetLat = 0.0
+    @Volatile
     private var offsetLon = 0.0
+    @Volatile
     private var offsetSetAt = 0L
 
     /**
@@ -976,7 +981,10 @@ class ReceiveService : Service() {
         if (prev != null && prevAt > 0 && injectIntervalMs < 1000) {
             val predicted = extrapolate(prev, now - prevAt)
             val jump = Geo.distanceMeters(predicted.lat, predicted.lon, f.lat, f.lon)
-            if (jump < 100.0) {
+            // 只有真做了外推才计算残差：extrapolate 在速度过低或 dt<=0 时直接返回 f 本身，
+            // 此时 predicted 就是 prev（同一引用），若仍按上一帧当预测值算残差，
+            // 新帧注入后 10Hz 注入循环会先把它拉回上一帧再慢慢滑回来，低速时看起来像在原地抖动。
+            if (predicted !== prev && jump < 100.0) {
                 offsetLat = predicted.lat - f.lat
                 offsetLon = predicted.lon - f.lon
                 offsetSetAt = now
