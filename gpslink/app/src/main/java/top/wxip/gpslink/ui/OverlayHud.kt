@@ -341,7 +341,8 @@ object OverlayHud {
         val motionVal: TextView,
         val dataVal: TextView,
         val peerVal: TextView,
-        val tailVal: TextView
+        val tailVal: TextView,
+        val statVal: TextView
     )
 
     private fun buildHud(ctx: Context): Hud {
@@ -407,6 +408,7 @@ object OverlayHud {
         val peerVal = valueView(ctx)
         // 链路行拆成两段：对端可能很长（IP），让它可省略；RTT / 丢包贴右固定，永远完整可见
         val tailVal = valueView(ctx).apply { text = "" }
+        val statVal = valueView(ctx).apply { text = "" }
 
         val panel = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -421,6 +423,8 @@ object OverlayHud {
         addRow(ctx, panel, "数据", dataVal, null)
         addDivider(ctx, panel)
         addRow(ctx, panel, "链路", peerVal, tailVal)
+        addDivider(ctx, panel)
+        addRow(ctx, panel, "统计", statVal, null)
         panel.addView(hintView(ctx), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(ctx, 6f) })
 
         // 底部操作按钮：和竞品一样给出「打开应用」「收起」两个明确按钮，不用记点哪里
@@ -447,7 +451,7 @@ object OverlayHud {
 
         return Hud(
             root, capsule, dotBg, pill, toggle, close, panel,
-            openBtn, collapseBtn, coordVal, motionVal, dataVal, peerVal, tailVal
+            openBtn, collapseBtn, coordVal, motionVal, dataVal, peerVal, tailVal, statVal
         )
     }
 
@@ -541,6 +545,14 @@ object OverlayHud {
         h.dataVal.text = dataText(s)
         h.peerVal.text = peerText(s)
         h.tailVal.text = linkTailText(s)
+        h.statVal.text = statText(s)
+    }
+
+    /** 统计行：接收端看注入次数、发送端看发送包数；卫星给出 参与解算/可见 */
+    private fun statText(s: LinkStatus): String {
+        val frames = if (s.role == Role.RECEIVER) "注入 " + s.fixCount + " 次" else "发送 " + s.txCount + " 包"
+        val sat = if (s.satTotal > 0) "卫星 " + s.satUsed + "/" + s.satTotal else "卫星 " + DASH
+        return frames + " · " + sat
     }
 
     /** 固定点注入生效：链路还在，但发送端来的定位不再处理 */

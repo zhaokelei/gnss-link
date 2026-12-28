@@ -30,6 +30,42 @@ object Prefs {
     private const val K_ASKED_LOCATION = "asked_location"
     private const val K_PREDICT_ENABLED = "predict_enabled"
     private const val K_BRIDGE_ENABLED = "bridge_enabled"
+    private const val K_VERBOSE_UNTIL = "verbose_until"
+    private const val K_RECENT_HOSTS = "recent_hosts"
+
+    /** 详细诊断日志截止时间戳（毫秒）；<= now 表示未开启 */
+    fun setVerboseUntil(ctx: Context, untilMs: Long) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putLong(K_VERBOSE_UNTIL, untilMs)
+            .apply()
+    }
+
+    fun verboseUntil(ctx: Context): Long =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getLong(K_VERBOSE_UNTIL, 0L)
+
+    fun isVerbose(ctx: Context): Boolean = System.currentTimeMillis() < verboseUntil(ctx)
+
+    /** 历史设备（最近成功连接过的对端 IP，最多 4 个，新的在前） */
+    fun addRecentHost(ctx: Context, host: String) {
+        val h = host.trim()
+        if (h.isBlank()) return
+        val list = loadRecentHosts(ctx).toMutableList()
+        list.remove(h)
+        list.add(0, h)
+        while (list.size > 4) list.removeAt(list.size - 1)
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString(K_RECENT_HOSTS, list.joinToString(","))
+            .apply()
+    }
+
+    fun loadRecentHosts(ctx: Context): List<String> =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getString(K_RECENT_HOSTS, "")
+            .orEmpty()
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
 
     /** 有界预测（≤1.5s 线性外推 + 残差平滑），关闭后直接按帧注入 */
     fun savePredictEnabled(ctx: Context, enabled: Boolean) {

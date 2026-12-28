@@ -492,11 +492,20 @@
         <!-- 实时状态：链路 + 定位数据合并成 2 列信息瓦片 -->
         <LinearLayout style="@style/GnssCard">
 
-            <TextView
-                style="@style/GnssCardTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="实时状态" />
+            <LinearLayout style="@style/GnssSectionRow">
+
+                <TextView
+                    style="@style/GnssCardTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="实时状态" />
+
+                <Button
+                    android:id="@+id/btn_overlay_quick"
+                    style="@style/GnssStepBtn"
+                    android:text="开启悬浮窗" />
+            </LinearLayout>
 
             <LinearLayout
                 android:layout_width="match_parent"

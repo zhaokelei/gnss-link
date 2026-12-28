@@ -213,4 +213,62 @@ class FeatureUiTest {
         }
         assertFalse(activity.isFinishing)
     }
+
+    @Test
+    fun `首页悬浮窗快捷按钮切换保活开关`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        val btn = activity.findViewById<Button>(R.id.btn_overlay_quick)
+        assertTrue(btn.text.toString().contains("悬浮窗"))
+        btn.performClick()
+        shadowOf(activity.mainLooper).idle()
+        assertTrue(Prefs.loadKeepAlive(activity))
+        activity.findViewById<Button>(R.id.btn_overlay_quick).performClick()
+        shadowOf(activity.mainLooper).idle()
+        assertFalse(Prefs.loadKeepAlive(activity))
+    }
+
+    @Test
+    fun `随机六位配对码与主卡配对码展示`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        activity.findViewById<Button>(R.id.btn_gen_sid).performClick()
+        shadowOf(activity.mainLooper).idle()
+        val sid = activity.findViewById<android.widget.EditText>(R.id.sid).text.toString()
+        assertTrue("应为 6 位数字：$sid", sid.matches(Regex("\\d{6}")))
+        val pair = activity.findViewById<TextView>(R.id.hero_pair).text.toString()
+        assertTrue(pair.contains("配对码 ${sid.substring(0, 3)} ${sid.substring(3)}"))
+    }
+
+    @Test
+    fun `剪贴板一键粘贴连接信息填入地址端口与房间码`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        val cm = activity.getSystemService(android.content.ClipboardManager::class.java)
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("t", "192.168.1.9:7007 配对码 569 148"))
+        activity.findViewById<Button>(R.id.btn_paste_host).performClick()
+        shadowOf(activity.mainLooper).idle()
+        assertEquals("192.168.1.9", activity.findViewById<android.widget.EditText>(R.id.host).text.toString())
+        assertEquals("7007", activity.findViewById<android.widget.EditText>(R.id.port).text.toString())
+        assertEquals("569148", activity.findViewById<android.widget.EditText>(R.id.sid).text.toString())
+    }
+
+    @Test
+    fun `详细诊断日志限时开关与历史设备展示`() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        Prefs.addRecentHost(app, "10.0.0.8")
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        assertTrue(activity.findViewById<TextView>(R.id.recent_hosts).text.toString().contains("10.0.0.8"))
+
+        val sw = activity.findViewById<SwitchCompat>(R.id.diag_log_toggle)
+        assertFalse(sw.isChecked)
+        sw.isChecked = true
+        shadowOf(activity.mainLooper).idle()
+        assertTrue(Prefs.isVerbose(activity))
+        assertTrue(activity.findViewById<TextView>(R.id.diag_log_hint).text.toString().contains("运行中"))
+        sw.isChecked = false
+        shadowOf(activity.mainLooper).idle()
+        assertFalse(Prefs.isVerbose(activity))
+    }
 }

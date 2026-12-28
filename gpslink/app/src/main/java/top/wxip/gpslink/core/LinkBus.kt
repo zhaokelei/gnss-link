@@ -52,7 +52,10 @@ data class LinkStatus(
     /** 被预测引擎判定为跳变并拒绝的帧数，排障用 */
     val rejectedFrames: Long = 0,
     /** 当前生效的注入档案 key（auto / gps_only / standard / no_gnss / fused） */
-    val injectProfile: String = ""
+    val injectProfile: String = "",
+    /** 参与定位解算的卫星数 / 可见卫星数（悬浮窗与首页指标用） */
+    val satUsed: Int = 0,
+    val satTotal: Int = 0
 )
 
 /**

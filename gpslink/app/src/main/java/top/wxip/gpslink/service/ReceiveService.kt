@@ -321,6 +321,9 @@ class ReceiveService : Service() {
     /** 跳变帧日志节流：一秒内只记一条 */
     private var lastRejectLogAt = 0L
 
+    /** 详细诊断日志节流：两秒一条 */
+    private var lastVerboseAt = 0L
+
     /**
      * 固定点自检：非空时这一个点会持续注入，期间**暂停接收**发送端的数据。
      *
@@ -1063,6 +1066,22 @@ class ReceiveService : Service() {
                         LinkBus.log("BLE 丢帧累计 $d")
                     }
                 }
+                // 详细诊断日志（限时开启）：每 2 秒落一条链路细节，便于排障
+                if (fixedPlace == null && Prefs.isVerbose(this@ReceiveService)) {
+                    val nowV = SystemClock.elapsedRealtime()
+                    if (nowV - lastVerboseAt >= 2000) {
+                        lastVerboseAt = nowV
+                        LinkBus.log(
+                            "详细：帧率 %.0fHz · 丢包 %.1f%% · 在线 %s · 桥接状态 %d · 注入偏差 %.1fm · 拒绝帧 %d · 对端 %s"
+                                .format(
+                                    java.util.Locale.US, rate, loss,
+                                    if (online) "是" else "否", bridgeState,
+                                    delta, predictor.rejectedFrames,
+                                    lastPeerAddr.ifBlank { "—" }
+                                )
+                        )
+                    }
+                }
                 h.postDelayed(this, 1000)
             }
         }
@@ -1628,6 +1647,12 @@ class ReceiveService : Service() {
                     senderPort = fromPort
                 }
                 LinkBus.emitSatellites(list, from?.hostAddress ?: "蓝牙")
+                LinkBus.update {
+                    it.copy(
+                        satUsed = list.count { sat -> sat.usedInFix },
+                        satTotal = list.size
+                    )
+                }
             }
         }
     }
@@ -1639,6 +1664,7 @@ class ReceiveService : Service() {
             Prefs.saveLastSender(this, host)
             LinkBus.log("已记住发送端地址：$host（下次接收自动重连）")
         }
+        Prefs.addRecentHost(this, host)
     }
 
     /** 发送端可能监听的端口：固定发现端口 + 用户填的业务端口，去重 */

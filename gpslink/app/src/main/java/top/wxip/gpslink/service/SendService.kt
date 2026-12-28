@@ -150,6 +150,9 @@ class SendService : Service(), LocationListener {
     @Volatile
     private var peerSeenAt = 0L
 
+    /** 详细诊断日志节流：两秒一条 */
+    private var lastVerboseAt = 0L
+
     private var peerPort: Int = Protocol.DEFAULT_PORT
     private var sid: String = "8888"
 
@@ -699,6 +702,7 @@ class SendService : Service(), LocationListener {
             Prefs.saveLastReceiver(this, host)
             LinkBus.log("已记住接收端地址：$host（下次发送自动重连）")
         }
+        Prefs.addRecentHost(this, host)
     }
 
     /** 发现阶段的单包直回，不走 sendHandler，避免被主发送队列顺序拖住 */
@@ -814,8 +818,25 @@ class SendService : Service(), LocationListener {
                     online = online,
                     txCount = txCount,
                     nmeaPort = if (nmeaEnabled) nmea?.actualPort ?: nmeaPort else 0,
-                    nmeaClients = nmea?.clientCount ?: 0
+                    nmeaClients = nmea?.clientCount ?: 0,
+                    satUsed = latestSats.count { sat -> sat.usedInFix },
+                    satTotal = latestSats.size
                 )
+            }
+
+            // 详细诊断日志（限时开启）：每 2 秒落一条发送侧细节
+            if (!useBt && Prefs.isVerbose(this@SendService)) {
+                val nowV = System.currentTimeMillis()
+                if (nowV - lastVerboseAt >= 2000) {
+                    lastVerboseAt = nowV
+                    LinkBus.log(
+                        "详细：发送 %.0f帧/s · 已发 %d 包 · 回执 %d · 对端 %s · 卫星 %d · RTT %dms"
+                            .format(
+                                java.util.Locale.US, rate, txCount, rxCount,
+                                peer?.hostAddress ?: "—", latestSats.size, LinkBus.status.rttMs
+                            )
+                    )
+                }
             }
 
             // 通知栏常驻：让用户一眼看到链路是通的，也是前台服务保活的凭证

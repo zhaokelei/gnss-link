@@ -186,6 +186,23 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     private var versionTapCount = 0
     private var versionTapFirstAt = 0L
 
+    /** 详细诊断日志到点自动关闭 */
+    private var verboseScheduled = false
+    private val verboseExpire = Runnable {
+        verboseScheduled = false
+        if (isFinishing || isDestroyed) return@Runnable
+        if (!Prefs.isVerbose(this)) {
+            LinkBus.log("详细诊断已达时限，已自动关闭")
+            uiBinding = true
+            try {
+                setSwitch(R.id.diag_log_toggle, false)
+            } finally {
+                uiBinding = false
+            }
+        }
+        renderVerboseUi()
+    }
+
     /** 赞赏码面板是否展开 */
     private var rewardOpen = false
 
@@ -293,6 +310,16 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                     toast(if (on) "已开启断链桥接" else "已关闭断链桥接")
                 }
                 "restore-location" -> restoreLocation()
+                // 悬浮窗快捷开关：已开启则关闭保活，未开启则打开保活（没权限时自动去授权页）
+                "overlay-quick" -> {
+                    val on = !keepAlive
+                    setKeepAlive(on)
+                    toast(if (on) "已开启后台悬浮窗保活" else "已关闭后台悬浮窗保活")
+                }
+                // 随机 6 位配对码（对齐竞品的 6 位配对码习惯，原有房间码仍兼容）
+                "gen-sid" -> generateSid()
+                // 详细诊断日志（限时 15 分钟）
+                "verbose-log" -> setVerboseLog(data.optBoolean("enabled"))
                 // 连接页 · 连接信息与日志
                 "copy-pair" -> copyPairInfo()
                 "clear-log" -> {
@@ -449,6 +476,16 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<Button>(R.id.btn_clear_log)?.setOnClickListener { act("clear-log") }
         findViewById<Button>(R.id.btn_open_sat)?.setOnClickListener { showPage("sat") }
 
+        // 连接页 · 悬浮窗快捷开关
+        findViewById<Button>(R.id.btn_overlay_quick)?.setOnClickListener { act("overlay-quick") }
+
+        // 设置页 · 配对码随机生成 / 剪贴板粘贴连接信息 / 详细诊断日志开关
+        findViewById<Button>(R.id.btn_gen_sid)?.setOnClickListener { act("gen-sid") }
+        findViewById<Button>(R.id.btn_paste_host)?.setOnClickListener { pastePairFromClipboard() }
+        findViewById<SwitchCompat>(R.id.diag_log_toggle)?.setOnCheckedChangeListener { _, on ->
+            if (!uiBinding) act("verbose-log", JSONObject().put("enabled", on))
+        }
+
         // 设置页 · 高级参数（预测 / 桥接开关与恢复本机定位）
         findViewById<SwitchCompat>(R.id.predict_toggle)?.setOnCheckedChangeListener { _, on ->
             if (!uiBinding) act("predict", JSONObject().put("enabled", on))
@@ -536,16 +573,24 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         setTextIfChanged(R.id.hero_speed, "%.0f".format(loc, speedKmh.coerceAtLeast(0.0)))
         setTextIfChanged(R.id.hero_acc, if (acc > 0.0) "±%.1f m".format(loc, acc) else "—")
         setTextIfChanged(R.id.hero_sats, if (total > 0) "$used/$total" else "—")
+        updateHeroPair()
+    }
 
+    /** 配对码文案：sid 为 6 位数字时按竞品习惯显示「配对码 569 148」，否则显示「房间码 xxxx」 */
+    private fun pairCodeLabel(sid: String): String =
+        if (sid.matches(Regex("\\d{6}"))) "配对码 ${sid.substring(0, 3)} ${sid.substring(3)}" else "房间码 $sid"
+
+    private fun pairSummary(ip: String, port: Int, sid: String): String {
+        val code = pairCodeLabel(sid)
+        return if (ip.isBlank()) "未连接局域网 · 仅蓝牙可用 · $code" else "$ip:$port · $code"
+    }
+
+    private fun updateHeroPair() {
         val ip = NetInfo.localIpv4()
         val cfg = Prefs.loadSend(this)
         val port = (findViewById<EditText>(R.id.port)?.text?.toString()?.toIntOrNull()) ?: cfg.port
         val sid = findViewById<EditText>(R.id.sid)?.text?.toString()?.trim()?.ifBlank { "8888" } ?: cfg.sid
-        setTextIfChanged(
-            R.id.hero_pair,
-            if (ip.isBlank()) "未连接局域网 · 仅蓝牙可用 · 房间码 $sid"
-            else "$ip:$port · 房间码 $sid"
-        )
+        setTextIfChanged(R.id.hero_pair, pairSummary(ip, port, sid))
     }
 
     private fun copyPairInfo() {
@@ -553,8 +598,105 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         val cfg = Prefs.loadSend(this)
         val port = (findViewById<EditText>(R.id.port)?.text?.toString()?.toIntOrNull()) ?: cfg.port
         val sid = findViewById<EditText>(R.id.sid)?.text?.toString()?.trim()?.ifBlank { "8888" } ?: cfg.sid
-        val text = if (ip.isBlank()) "房间码 $sid" else "$ip:$port  房间码 $sid"
-        copyText(text)
+        val code = pairCodeLabel(sid)
+        copyText(if (ip.isBlank()) code else "$ip:$port  $code")
+    }
+
+    // ---------------------------------------------------------------- 配对码 / 粘贴 / 详细日志
+    /** 随机生成 6 位数字配对码写入房间码输入框 */
+    private fun generateSid() {
+        val n = (100000 + java.util.Random().nextInt(900000)).toString()
+        findViewById<EditText>(R.id.sid)?.setText(n)
+        if (!LinkBus.status.running) {
+            val cfg = Prefs.loadSend(this)
+            val port = findViewById<EditText>(R.id.port)?.text?.toString()?.toIntOrNull() ?: cfg.port
+            val host = findViewById<EditText>(R.id.host)?.text?.toString()?.trim().orEmpty()
+            Prefs.saveSend(this, host, port, n, cfg.intervalMs)
+        }
+        val label = "配对码 ${n.substring(0, 3)} ${n.substring(3)}"
+        LinkBus.log("已生成随机 6 位配对码：$label")
+        toast("已生成 $label")
+        updateHeroPair()
+    }
+
+    /**
+     * 从剪贴板一键填入连接信息（对齐竞品「一键粘贴手机端连接信息」）：
+     * 支持 gpslink:// 连接串、`IP:端口`、`IP:端口  房间码/配对码 xxx` 等格式。
+     */
+    private fun pastePairFromClipboard() {
+        val text = try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            cm.primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+        } catch (_: Throwable) {
+            ""
+        }
+        if (text.isBlank()) {
+            toast("剪贴板为空，请先复制连接信息")
+            return
+        }
+        val code = ConnectCode.decode(text.trim())
+        var ip = code?.ip.orEmpty()
+        var port = code?.port ?: Protocol.DEFAULT_PORT
+        var sid = code?.sid.orEmpty()
+        if (ip.isBlank()) {
+            val m = Regex("(\\d{1,3}(?:\\.\\d{1,3}){3})(?::(\\d{2,5}))?").find(text)
+            if (m != null) {
+                ip = m.groupValues[1]
+                port = m.groupValues[2].toIntOrNull()?.takeIf { it in 1024..65535 } ?: port
+            }
+        }
+        if (sid.isBlank() || sid == "8888") {
+            val m2 = Regex("(?:房间码|配对码)\\s*[:：]?\\s*([0-9A-Za-z]{3,4}\\s?[0-9A-Za-z]{2,4}|[0-9A-Za-z]{3,8})").find(text)
+            if (m2 != null) sid = m2.groupValues[1].replace(" ", "")
+        }
+        if (ip.isBlank()) {
+            toast("剪贴板未识别到连接信息（需要类似 192.168.1.5:7007）")
+            return
+        }
+        findViewById<EditText>(R.id.host)?.setText(ip)
+        findViewById<EditText>(R.id.port)?.setText(port.toString())
+        if (sid.isNotBlank()) findViewById<EditText>(R.id.sid)?.setText(sid)
+        val cfg = Prefs.loadSend(this)
+        Prefs.saveSend(this, ip, port, sid.ifBlank { cfg.sid }, cfg.intervalMs)
+        toast("已填入连接信息：$ip:$port" + if (sid.isNotBlank()) " · ${pairCodeLabel(sid)}" else "")
+        updateHeroPair()
+    }
+
+    private fun setVerboseLog(on: Boolean) {
+        if (on) {
+            val until = System.currentTimeMillis() + 15 * 60_000L
+            Prefs.setVerboseUntil(this, until)
+            LinkBus.log("已开启详细诊断日志（限时 15 分钟）")
+            scheduleVerboseExpire()
+            toast("详细诊断日志已开启，限时 15 分钟")
+        } else {
+            Prefs.setVerboseUntil(this, 0L)
+            uiHandler.removeCallbacks(verboseExpire)
+            verboseScheduled = false
+            LinkBus.log("详细诊断日志已关闭")
+            toast("详细诊断日志已关闭")
+        }
+        renderVerboseUi()
+    }
+
+    private fun scheduleVerboseExpire() {
+        val left = Prefs.verboseUntil(this) - System.currentTimeMillis()
+        if (left <= 0) return
+        uiHandler.removeCallbacks(verboseExpire)
+        uiHandler.postDelayed(verboseExpire, left.coerceAtLeast(1000L))
+        verboseScheduled = true
+    }
+
+    private fun renderVerboseUi() {
+        val hint = findViewById<TextView>(R.id.diag_log_hint) ?: return
+        val leftMs = Prefs.verboseUntil(this) - System.currentTimeMillis()
+        val text = if (leftMs > 0) {
+            val leftMin = ((leftMs + 59_999L) / 60_000L).toInt().coerceAtLeast(1)
+            "详细诊断日志运行中：逐秒记录帧率/丢包/桥接/回执，约剩 $leftMin 分钟后自动关闭。"
+        } else {
+            "开启后逐秒记录帧率/丢包/桥接/回执等细节，到时自动关闭。"
+        }
+        if (hint.text.toString() != text) hint.text = text
     }
 
     /**
@@ -1499,7 +1641,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 findViewById<Button>(R.id.btn_diag_run)?.isEnabled = true
                 findViewById<Button>(R.id.btn_diag_copy)?.isEnabled = text.isNotBlank()
                 findViewById<Button>(R.id.btn_diag_share)?.isEnabled = text.isNotBlank()
-                findViewById<TextView>(R.id.diag_summary)?.text = merged?.summary ?: text
+                val kb = text.toByteArray(Charsets.UTF_8).size / 1024.0
+                val sizeText = if (text.isNotBlank()) " · 报告 %.1f KB".format(java.util.Locale.US, kb) else ""
+                findViewById<TextView>(R.id.diag_summary)?.text = (merged?.summary ?: text) + sizeText
                 findViewById<TextView>(R.id.diag_detail)?.apply {
                     val wasHidden = visibility != View.VISIBLE
                     visibility = View.VISIBLE
@@ -1537,7 +1681,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     private fun renderAutoReconnect(force: Boolean = false) {
         val last = Prefs.loadLastSender(this)
         val on = Prefs.loadAutoReconnect(this)
-        val shown = "$last|$on"
+        val recent = Prefs.loadRecentHosts(this)
+        val shown = "$last|$on|${recent.joinToString(",")}"
         if (!force && shown == lastSenderShown) return
         lastSenderShown = shown
         findViewById<TextView>(R.id.last_sender)?.text = when {
@@ -1545,6 +1690,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             on -> "上次发送端：$last（启动接收时优先直连）"
             else -> "上次发送端：$last（自动重连已关闭）"
         }
+        findViewById<TextView>(R.id.recent_hosts)?.text =
+            if (recent.isEmpty()) "历史设备：暂无（成功连接过的设备会记在这里）"
+            else "历史设备（最近 ${recent.size} 台）：" + recent.joinToString(" · ")
         findViewById<Button>(R.id.btn_clear_last_sender)?.isEnabled = last.isNotBlank()
     }
 
@@ -1819,6 +1967,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 setSwitch(R.id.auto_reconnect, d.optBoolean("autoReconnect", true))
                 setSwitch(R.id.predict_toggle, d.optBoolean("predictEnabled", true))
                 setSwitch(R.id.bridge_toggle, d.optBoolean("bridgeEnabled", true))
+                setSwitch(R.id.diag_log_toggle, d.optBoolean("verboseOn", false))
+                renderVerboseUi()
                 lastSenderShown = ""
                 renderAutoReconnect(true)
                 syncProfileUi()
@@ -1861,6 +2011,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 }
                 findViewById<Button>(R.id.btn_overlay).visibility =
                     if (overlay) View.GONE else View.VISIBLE
+                findViewById<Button>(R.id.btn_overlay_quick)?.text =
+                    if (alive) "悬浮窗已开" else "开启悬浮窗"
                 findViewById<TextView>(R.id.keepalive_hint).text = when {
                     !overlay -> "尚未授予悬浮窗权限，当前保活只依赖常驻通知。"
                     alive -> "退到后台时角落会出现可拖动的小标签，点一下回到应用。"
@@ -2088,6 +2240,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             .put("injectProfile", Prefs.loadInjectProfile(this))
             .put("predictEnabled", Prefs.loadPredictEnabled(this))
             .put("bridgeEnabled", Prefs.loadBridgeEnabled(this))
+            .put("verboseOn", Prefs.isVerbose(this))
             .put("package", packageName)
             .put("keepAlive", keepAlive)
             // 排查车机问题时最需要的一行：报出系统版本，便于区分不同 ROM 的差异
@@ -2898,6 +3051,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         publishBtLabel()
         // 网络可能在后台期间变化（连上/断开 Wi-Fi、开热点），回到前台刷新本机地址列表
         renderLanAddrs(true)
+        renderVerboseUi()
+        if (Prefs.isVerbose(this)) scheduleVerboseExpire()
         // provider 是系统级共享资源，它的创建/撤销只由 ReceiveService 负责：
         // 这里曾经按“服务没在跑”就 release()，但 running 只是内存里的状态位，
         // 服务刚 stopSelf、或状态尚未置位的窗口里会误拆服务正在用的 provider，
@@ -2920,6 +3075,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         satMonitor.stop()
         rateProbe.stop()
         uiHandler.removeCallbacks(remoteExpiry)
+        uiHandler.removeCallbacks(verboseExpire)
         ready = false
         super.onDestroy()
     }

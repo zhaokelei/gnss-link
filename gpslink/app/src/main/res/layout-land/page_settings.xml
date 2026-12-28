@@ -102,7 +102,20 @@
                     android:text="选择蓝牙设备"
                     android:visibility="gone" />
 
-                <TextView style="@style/GnssLabel" android:text="房间码" />
+                <LinearLayout style="@style/GnssSectionRow">
+
+                    <TextView
+                        style="@style/GnssLabel"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="房间码 / 配对码" />
+
+                    <Button
+                        android:id="@+id/btn_gen_sid"
+                        style="@style/GnssStepBtn"
+                        android:text="随机 6 位" />
+                </LinearLayout>
 
                 <EditText
                     android:id="@+id/sid"
@@ -129,7 +142,20 @@
                     android:inputType="number"
                     android:text="7007" />
 
-                <TextView style="@style/GnssLabel" android:text="接收端 IP（可选）" />
+                <LinearLayout style="@style/GnssSectionRow">
+
+                    <TextView
+                        style="@style/GnssLabel"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="对端 IP（可选）" />
+
+                    <Button
+                        android:id="@+id/btn_paste_host"
+                        style="@style/GnssStepBtn"
+                        android:text="粘贴连接信息" />
+                </LinearLayout>
 
                 <EditText
                     android:id="@+id/host"
@@ -275,6 +301,12 @@
                         android:layout_marginLeft="8dp"
                         android:text="清除" />
                 </LinearLayout>
+                    <TextView
+                        android:id="@+id/recent_hosts"
+                        style="@style/GnssHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="历史设备：暂无（成功连接过的设备会记在这里）" />
             </LinearLayout>
 
             <LinearLayout style="@style/GnssCard">
@@ -610,6 +642,43 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="检查权限、模拟位置、定位源、传感器与厂商限制，并做一次动态写入自检；报告可复制或分享给开发者排查。" />
+
+                <LinearLayout
+                    style="@style/GnssSectionRow"
+                    android:layout_marginTop="10dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="详细诊断日志（限时 15 分钟）"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp" />
+
+                        <TextView
+                            android:id="@+id/diag_log_hint"
+                            style="@style/GnssHint"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="开启后逐秒记录帧率/丢包/桥接/回执等细节，到时自动关闭。" />
+                    </LinearLayout>
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/diag_log_toggle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="10dp"
+                        android:minHeight="@dimen/touch_min"
+                        android:minWidth="@dimen/touch_min"
+                        android:thumb="@drawable/switch_thumb"
+                        android:track="@drawable/switch_track" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/diag_summary"
