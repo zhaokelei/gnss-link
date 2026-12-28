@@ -130,6 +130,41 @@ object ShizukuHelper {
     }
 
     /**
+     * 用 Shizuku 自动把本应用设为模拟位置应用。
+     * 等价于开发者选项里手动选一遍，但不用用户自己翻菜单（部分车机把开发者选项裁掉了）。
+     * @return null = Shizuku 不可用/未授权；true/false = 命令执行结果
+     */
+    fun grantMockLocation(pkg: String): Boolean? {
+        return try {
+            val r = runShell("appops set $pkg android:mock_location allow") ?: return null
+            val ok = r.first == 0
+            lastError = if (ok) null else "exit=${r.first} ${r.second}"
+            Log.i(TAG, "appops mock_location -> exit=${r.first} ${r.second}")
+            ok
+        } catch (t: Throwable) {
+            note(t)
+            null
+        }
+    }
+
+    /**
+     * 用 Shizuku 把本应用加入 Doze 电池优化白名单，降低后台被冻结/清理的概率。
+     * @return null = Shizuku 不可用/未授权；true/false = 命令执行结果
+     */
+    fun whitelistBattery(pkg: String): Boolean? {
+        return try {
+            val r = runShell("dumpsys deviceidle whitelist +$pkg") ?: return null
+            val ok = r.first == 0
+            lastError = if (ok) null else "exit=${r.first} ${r.second}"
+            Log.i(TAG, "deviceidle whitelist -> exit=${r.first} ${r.second}")
+            ok
+        } catch (t: Throwable) {
+            note(t)
+            null
+        }
+    }
+
+    /**
      * 所有真正接触 Shizuku 类的代码都关在这里：低版本设备上这个 object 不会被初始化，
      * 也就不会因为缺类而抛错。
      */

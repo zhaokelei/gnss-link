@@ -20,4 +20,7 @@
     <dimen name="title_text">32sp</dimen>
     <dimen name="body_text">17sp</dimen>
     <dimen name="caption_text">14sp</dimen>
+
+    <!-- 连接二维码边长：固定尺寸而不是按屏幕比例，车机小屏也能整块显示 -->
+    <dimen name="qr_size">200dp</dimen>
 </resources>

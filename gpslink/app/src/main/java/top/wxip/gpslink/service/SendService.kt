@@ -468,7 +468,7 @@ class SendService : Service(), LocationListener {
         main.post { registerLocation() }
         satMonitor = SatelliteMonitor(this) { list -> latestSats = list }.also { it.start() }
         main.post(ticker)
-        if (!useBt) main.postDelayed(discovery, 300)
+        if (!useBt) main.postDelayed(discovery, 120)
     }
 
     private fun stopAll() {
@@ -613,14 +613,14 @@ class SendService : Service(), LocationListener {
         when (o.optString("t")) {
             Protocol.T_ACK, Protocol.T_BEAT -> {
                 rxCount++
-                peerSeenAt = System.currentTimeMillis()
-                if (peer == null && from != null) peer = from
                 // 接收端会主动报"心跳到了但定位帧没到"：把最新一帧原样补发一次。
                 // 只补发、不重新采样，避免把陈旧坐标伪装成刚采到的定位。
                 if (o.optString("t") == Protocol.T_BEAT) resendLastLocIfStale()
                 // 回执的源端口就是接收端真正在用的端口。以它为准，
                 // 免得两端端口填得不一致时，发的包全打在空气里。
                 if (from != null && fromPort > 0) peerPort = fromPort
+                if (from != null) adoptPeer(from, peerPort, "")
+                else peerSeenAt = System.currentTimeMillis()
                 val echo = o.optLong("echo", 0L)
                 val rtt = if (echo > 0) {
                     (System.currentTimeMillis() - echo).coerceIn(0, 9999)
@@ -687,6 +687,17 @@ class SendService : Service(), LocationListener {
             val who = name.ifBlank { "接收端" }
             LinkBus.log("已发现接收端：${addr.hostAddress}:$port（$who）")
             updateNotification("已连接 ${addr.hostAddress}:$port")
+        }
+        // 记住最近握手的接收端，下次启动优先单播给它；路由器重新分配 IP 时靠广播兜底找回
+        (addr.hostAddress ?: "").takeIf { it.isNotBlank() }?.let { rememberReceiver(it) }
+    }
+
+    /** 记住最近一次握手成功的接收端 IP，只在变化时落盘 */
+    private fun rememberReceiver(host: String) {
+        if (host.isBlank()) return
+        if (host != Prefs.loadLastReceiver(this)) {
+            Prefs.saveLastReceiver(this, host)
+            LinkBus.log("已记住接收端地址：$host（下次发送自动重连）")
         }
     }
 
@@ -839,11 +850,12 @@ class SendService : Service(), LocationListener {
             val online = peer != null && idleMs < 6000
             if (peer == null || !online) {
                 sendHandler?.post {
-                    // 端口也可能被对方换掉，重新走一遍“业务端口 + 发现端口”双发
+                    // 端口也可能被对方换掉，重新走一遍"业务端口 + 发现端口"双发
                     sendWho()
                 }
             }
-            main.postDelayed(this, 3000)
+            // 还没找到人时加快一轮（1.5 秒），找到过但掉线后回到 3 秒，兼顾速度与耗电
+            main.postDelayed(this, if (peer == null) 1500L else 3000L)
         }
     }
 
@@ -872,12 +884,29 @@ class SendService : Service(), LocationListener {
                 if (peerPort != Protocol.DISCOVERY_PORT) {
                     sendWhoTo(payload, target, Protocol.DISCOVERY_PORT, manualHost)
                 }
-                return
+            }
+        } else if (Prefs.loadAutoReconnect(this)) {
+            // 没手填 IP 时先单播给上次握手成功的接收端：省掉广播等待，2 秒内即可回连；
+            // 这里不强制标 peer，必须真的收到回执才算连上，避免假在线
+            val last = Prefs.loadLastReceiver(this)
+            if (last.isNotBlank()) {
+                val target = try {
+                    InetAddress.getByName(last)
+                } catch (_: Throwable) {
+                    null
+                }
+                if (target != null) {
+                    sendWhoTo(payload, target, Protocol.DISCOVERY_PORT)
+                    if (peerPort != Protocol.DISCOVERY_PORT) {
+                        sendWhoTo(payload, target, peerPort)
+                    }
+                }
             }
         }
 
         // 子网定向广播优先：它由系统按目标网段选网卡，手机同时开着蜂窝时
         // 也不会从移动网络发出去；全网广播只作兜底。
+        // 即使手填了 IP / 记住了上次接收端，也继续广播兜底：对方换了 IP 时还能重新找回。
         val targets = localBroadcasts()
         for (addr in targets) {
             // 业务端口和发现端口都发一遍：对方监听哪个都能收到

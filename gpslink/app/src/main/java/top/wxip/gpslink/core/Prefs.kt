@@ -26,7 +26,19 @@ object Prefs {
     private const val K_INJECT_PROFILE = "inject_profile"
     private const val K_AUTO_RECONNECT = "auto_reconnect"
     private const val K_LAST_SENDER = "last_sender"
+    private const val K_LAST_RECEIVER = "last_receiver"
     private const val K_ASKED_LOCATION = "asked_location"
+
+    /** 发送端记住上一次握手成功的接收端 IP，下次启动优先单播给它 */
+    fun saveLastReceiver(ctx: Context, host: String) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString(K_LAST_RECEIVER, host)
+            .apply()
+    }
+
+    fun loadLastReceiver(ctx: Context): String =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getString(K_LAST_RECEIVER, "") ?: ""
 
     /** 注入档案：auto / gps_only / standard / no_gnss / fused */
     fun saveInjectProfile(ctx: Context, key: String) {

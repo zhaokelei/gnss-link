@@ -20,9 +20,67 @@ object NetInfo {
     /** 局域网网卡：热点、Wi-Fi、有线 */
     private val LAN_HINTS = listOf("wlan", "ap", "softap", "eth", "swlan", "p2p")
 
-    data class Addr(val ifName: String, val ip: String, val isLan: Boolean)
+    data class Addr(
+        val ifName: String,
+        val ip: String,
+        val isLan: Boolean,
+        val siteLocal: Boolean = true
+    )
 
-    fun localIpv4(): String = best()?.ip ?: ""
+    /** 网卡名翻成人话，给「本机局域网地址」列表用 */
+    fun ifLabel(ifName: String): String {
+        val n = ifName.lowercase()
+        return when {
+            n.contains("wlan") || n.contains("swlan") || n.startsWith("wifi") -> "Wi-Fi"
+            n.startsWith("ap") || n.contains("softap") -> "热点"
+            n.startsWith("eth") -> "有线"
+            n.contains("p2p") -> "Wi-Fi 直连"
+            n.contains("rndis") || n.contains("usb") -> "USB 共享"
+            n.contains("tun") || n.contains("ppp") || n.contains("vpn") -> "VPN"
+            else -> ifName.ifBlank { "网卡" }
+        }
+    }
+
+    /**
+     * 列出当前拿到的所有本机局域网地址（IPv4）。
+     *
+     * 与 [localIpv4] 只取一个最优地址不同，这里保留全部候选：
+     * 车机/手机可能同时开着 Wi-Fi 与热点、插着网线或 USB 共享，
+     * 对方连的是哪个网就填哪个地址。已排除蜂窝网卡（rmnet/ccmni 等）与
+     * 169.254.x 链路本地地址（没拿到 DHCP 的兜底值，连不通）。
+     * 排序：局域网网卡优先 → site-local 优先 → 名字靠前的优先。
+     */
+    fun allIpv4(): List<Addr> {
+        val out = ArrayList<Addr>()
+        try {
+            for (nif in NetworkInterface.getNetworkInterfaces()) {
+                if (!nif.isUp || nif.isLoopback || nif.isVirtual) continue
+                val name = (nif.name ?: "").lowercase()
+                if (CELLULAR_HINTS.any { name.startsWith(it) || name.contains(it) }) continue
+                val isLan = LAN_HINTS.any { name.startsWith(it) || name.contains(it) }
+                for (addr in nif.inetAddresses) {
+                    if (addr !is Inet4Address) continue
+                    if (addr.isLoopbackAddress || addr.isLinkLocalAddress) continue
+                    out.add(
+                        Addr(
+                            ifName = nif.name ?: "",
+                            ip = addr.hostAddress ?: "",
+                            isLan = isLan,
+                            siteLocal = addr.isSiteLocalAddress
+                        )
+                    )
+                }
+            }
+        } catch (_: Throwable) {
+        }
+        return out
+            .distinctBy { it.ip }
+            .sortedWith(
+                compareByDescending<Addr> { it.isLan }
+                    .thenByDescending { it.siteLocal }
+                    .thenBy { it.ifName }
+            )
+    }
 
     /** 供界面做多网卡提示：把所有候选按优先级排好 */
     fun candidates(): List<Addr> {
@@ -45,8 +103,15 @@ object NetInfo {
             }
         } catch (_: Throwable) {
         }
-        return out.sortedByDescending { it.isLan }
+        return out
+            .distinctBy { it.ip }
+            .sortedByDescending { it.isLan }
     }
 
     private fun best(): Addr? = candidates().firstOrNull()
+
+    fun localIpv4(): String = best()?.ip ?: ""
+
+    /** 不仅给出主地址，还给全部候选 */
+    fun localIpv4Of() = best()
 }

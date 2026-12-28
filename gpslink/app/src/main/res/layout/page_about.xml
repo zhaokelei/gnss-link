@@ -112,6 +112,85 @@
                 android:text="查看更新日志" />
         </LinearLayout>
 
+        <!-- 打赏支持作者：点标题展开赞赏码，点大图可放大查看 -->
+        <LinearLayout style="@style/GnssCard">
+
+            <LinearLayout
+                android:id="@+id/reward_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        style="@style/GnssCardTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="打赏支持作者" />
+
+                    <TextView
+                        style="@style/GnssHint"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="4dp"
+                        android:text="如果它帮到了你，可以展开赞赏码支持一下" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/reward_arrow"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="10dp"
+                    android:text="展开 ▾"
+                    android:textColor="@color/brand"
+                    android:textSize="13sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/reward_panel"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <ImageView
+                    android:id="@+id/reward_qr"
+                    android:layout_width="220dp"
+                    android:layout_height="220dp"
+                    android:background="@android:color/white"
+                    android:contentDescription="赞赏码"
+                    android:padding="8dp"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ic_reward_code" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center"
+                    android:lineSpacingExtra="3dp"
+                    android:text="“软件开发不易，希望支持&#10;有问题可以联系微信 andy_xiaolei”"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="@dimen/caption_text" />
+
+                <TextView
+                    style="@style/GnssHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center"
+                    android:text="微信扫一扫上方赞赏码 · 点图片可放大" />
+            </LinearLayout>
+        </LinearLayout>
+
         <LinearLayout style="@style/GnssCard">
             <TextView
                 style="@style/GnssCardTitle"

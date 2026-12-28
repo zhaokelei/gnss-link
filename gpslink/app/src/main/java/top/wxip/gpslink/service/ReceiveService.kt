@@ -888,12 +888,13 @@ class ReceiveService : Service() {
 
         val ip = if (useBt) "" else NetInfo.localIpv4()
         if (fixedPlace != null) resetReceiveStats()
-        // 自动重连上次发送端：只在用户没有手动填 IP 时生效，优先单播给上次握手的地址
+        // 自动重连上次发送端：只在用户没有手动填 IP 时生效，优先单播给上次握手的地址；
+        // 每两轮还会补发一次广播兜底，所以对方换了 IP 也能重新找回
         if (manualHost.isBlank() && Prefs.loadAutoReconnect(this)) {
             val last = Prefs.loadLastSender(this)
             if (last.isNotBlank()) {
                 manualHost = last
-                LinkBus.log("自动重连上次发送端：$last")
+                LinkBus.log("自动重连上次发送端：$last（找不到时会自动广播搜索）")
             }
         }
         val profile = engine.effectiveProfile
@@ -1362,7 +1363,7 @@ class ReceiveService : Service() {
                         put("name", Build.MODEL ?: "android")
                     }.toString().toByteArray(Charsets.UTF_8)
 
-                    // 已知对方 IP（扫码/手填）时直接单播，AP 隔离下广播会被路由器丢掉
+                    // 已知发送端 IP（扫码/手填/上次记住的）时直接单播，AP 隔离下广播会被路由器丢掉
                     val manual = manualHost.takeIf { it.isNotBlank() }?.let {
                         try {
                             InetAddress.getByName(it)
@@ -1377,6 +1378,17 @@ class ReceiveService : Service() {
                             } catch (_: Throwable) {
                             }
                         }
+                        // 每隔一轮仍广播一次兜底：发送端 DHCP 换了 IP 时还能重新找回
+                        if (findCount % 2 == 0L) {
+                            for (addr in localBroadcasts()) {
+                                for (p in discoveryPorts()) {
+                                    try {
+                                        s.send(DatagramPacket(payload, payload.size, addr, p))
+                                    } catch (_: Throwable) {
+                                    }
+                                }
+                            }
+                        }
                     } else {
                         for (addr in localBroadcasts()) {
                             for (p in discoveryPorts()) {
@@ -1388,10 +1400,11 @@ class ReceiveService : Service() {
                         }
                     }
                 }
-                h.postDelayed(this, 3000)
+                // 还没找到发送端时 1.5 秒一轮（更快建链），找到后停止广播省电
+                h.postDelayed(this, 1500)
             }
         }
-        h.postDelayed(step, 800)
+        h.postDelayed(step, 300)
     }
 
     private fun handle(pkt: DatagramPacket) {

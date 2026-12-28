@@ -305,6 +305,7 @@
             android:visibility="gone">
 
             <TextView
+                android:id="@+id/qr_title"
                 style="@style/GnssCardTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -314,18 +315,17 @@
                 style="@style/GnssHint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="让另一台设备用本应用的「扫码连接」对准下方二维码，即可自动填好地址并开始接收。" />
+                android:text="让另一台设备用本应用的「扫码连接」对准下方二维码，即可自动填好地址并开始连接。" />
 
             <ImageView
                 android:id="@+id/qr_image"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_width="@dimen/qr_size"
+                android:layout_height="@dimen/qr_size"
                 android:layout_gravity="center_horizontal"
-                android:layout_marginTop="14dp"
-                android:adjustViewBounds="true"
+                android:layout_marginTop="12dp"
                 android:background="@android:color/white"
                 android:contentDescription="连接二维码"
-                android:padding="10dp"
+                android:padding="8dp"
                 android:scaleType="fitCenter" />
 
             <TextView
@@ -420,6 +420,40 @@
                     <TextView android:id="@+id/fix_count" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0" />
                 </LinearLayout>
             </LinearLayout>
+        </LinearLayout>
+
+        <!-- 本机所有局域网地址：多网卡时对方填哪个网段的地址一目了然 -->
+        <LinearLayout style="@style/GnssCard">
+
+            <LinearLayout style="@style/GnssSectionRow">
+
+                <TextView
+                    style="@style/GnssCardTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="本机局域网地址" />
+
+                <Button
+                    android:id="@+id/btn_lan_refresh"
+                    style="@style/GnssStepBtn"
+                    android:layout_marginLeft="8dp"
+                    android:text="刷新" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/GnssHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="列出当前所有可用的局域网网卡地址；点一行即可复制。对方与哪张网卡同网段就填哪个地址。" />
+
+            <LinearLayout
+                android:id="@+id/lan_addr_list"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="vertical" />
         </LinearLayout>
 
         <LinearLayout style="@style/GnssCard">

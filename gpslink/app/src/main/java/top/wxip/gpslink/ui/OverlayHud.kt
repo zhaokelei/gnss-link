@@ -265,10 +265,13 @@ object OverlayHud {
         }
     }
 
-    /** 没拖动才算点击：先判「详情/收起」，再判胶囊主体；详情面板区域不响应点击，避免误触跳转 */
+    /** 没拖动才算点击：先判关闭 / 详情按钮，再判胶囊主体；详情面板空白区域不响应点击，避免误触跳转 */
     private fun onTap(h: Hud, x: Float, y: Float) {
         when {
+            isHit(h.root, h.close, x, y) -> hide()
             isHit(h.root, h.toggle, x, y) -> toggleExpanded()
+            isHit(h.root, h.openBtn, x, y) -> openApp(h.root.context)
+            isHit(h.root, h.collapseBtn, x, y) -> toggleExpanded()
             isHit(h.root, h.capsule, x, y) -> openApp(h.root.context)
             else -> Unit
         }
@@ -316,7 +319,10 @@ object OverlayHud {
         val dotBg: GradientDrawable,
         val pill: TextView,
         val toggle: TextView,
+        val close: TextView,
         val panel: LinearLayout,
+        val openBtn: TextView,
+        val collapseBtn: TextView,
         val coordVal: TextView,
         val motionVal: TextView,
         val dataVal: TextView,
@@ -359,6 +365,16 @@ object OverlayHud {
             setPadding(dp(ctx, 8f), dp(ctx, 5f), dp(ctx, 8f), dp(ctx, 5f))
             text = TOGGLE_COLLAPSED
         }
+        // 关闭按钮：直接收起悬浮窗（回到应用后可再从保活开关唤出）
+        val close = TextView(ctx).apply {
+            setTextColor(TXT_SECONDARY)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            includeFontPadding = false
+            maxLines = 1
+            gravity = Gravity.CENTER
+            setPadding(dp(ctx, 7f), dp(ctx, 4f), dp(ctx, 7f), dp(ctx, 4f))
+            text = "×"
+        }
         val capsule = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -367,6 +383,7 @@ object OverlayHud {
             addView(dot)
             addView(pill, LinearLayout.LayoutParams(WRAP, WRAP))
             addView(toggle, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(ctx, 4f) })
+            addView(close, LinearLayout.LayoutParams(WRAP, WRAP).apply { leftMargin = dp(ctx, 2f) })
         }
 
         // ---- 展开详情卡：4 行信息 + 底部提示 ----
@@ -392,6 +409,18 @@ object OverlayHud {
         addRow(ctx, panel, "链路", peerVal, tailVal)
         panel.addView(hintView(ctx), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(ctx, 6f) })
 
+        // 底部操作按钮：和竞品一样给出「打开应用」「收起」两个明确按钮，不用记点哪里
+        val openBtn = actionButton(ctx, "打开应用", Color.parseColor("#5B9BFF"))
+        val collapseBtn = actionButton(ctx, "收起", Color.WHITE)
+        val actionRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(ctx, 8f), 0, dp(ctx, 2f))
+        }
+        actionRow.addView(openBtn, LinearLayout.LayoutParams(0, dp(ctx, 32f), 1f).apply { rightMargin = dp(ctx, 6f) })
+        actionRow.addView(collapseBtn, LinearLayout.LayoutParams(0, dp(ctx, 32f), 1f))
+        panel.addView(actionRow, LinearLayout.LayoutParams(MATCH, WRAP))
+
         // 根容器：竖向排布，胶囊和详情卡都贴右 —— 窗口 gravity 是 TOP|END，右缘才是锚点
         val root = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -402,7 +431,27 @@ object OverlayHud {
             topMargin = dp(ctx, 6f)
         })
 
-        return Hud(root, capsule, dotBg, pill, toggle, panel, coordVal, motionVal, dataVal, peerVal, tailVal)
+        return Hud(
+            root, capsule, dotBg, pill, toggle, close, panel,
+            openBtn, collapseBtn, coordVal, motionVal, dataVal, peerVal, tailVal
+        )
+    }
+
+    /** 详情卡底部的胶囊按钮（打开应用 / 收起） */
+    private fun actionButton(ctx: Context, label: String, color: Int): TextView = TextView(ctx).apply {
+        setTextColor(color)
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+        typeface = Typeface.DEFAULT_BOLD
+        includeFontPadding = false
+        maxLines = 1
+        gravity = Gravity.CENTER
+        text = label
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(ctx, 99f).toFloat()
+            setColor(Color.argb(36, 255, 255, 255))
+            setStroke(dp(ctx, 1f).coerceAtLeast(1), STROKE)
+        }
     }
 
     /** 圆角深色卡底：底色 + 1dp 白色 12% 描边；胶囊传 99dp 成整圆，详情卡传 16dp */

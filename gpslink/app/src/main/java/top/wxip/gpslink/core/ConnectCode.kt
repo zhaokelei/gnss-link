@@ -21,13 +21,19 @@ object ConnectCode {
     private const val SCHEME = "gpslink"
     private const val HOST = "connect"
 
-    data class Payload(val ip: String, val port: Int, val sid: String)
+    /**
+     * @param role 二维码是哪种角色展示的："receiver"（接收端/车机）、"sender"（发送端）或空（旧版本码）。
+     *   扫码方据此决定自己充当另一端：扫到接收端的码 → 本机当发送端；
+     *   扫到发送端的码 → 本机当接收端。
+     */
+    data class Payload(val ip: String, val port: Int, val sid: String, val role: String = "")
 
-    fun encode(ip: String, port: Int, sid: String): String = buildString {
+    fun encode(ip: String, port: Int, sid: String, role: String = ""): String = buildString {
         append(SCHEME).append("://").append(HOST)
         append("?ip=").append(encodeValue(ip))
         append("&port=").append(port)
         append("&sid=").append(encodeValue(sid))
+        if (role.isNotBlank()) append("&role=").append(encodeValue(role))
     }
 
     /**
@@ -52,8 +58,11 @@ object ConnectCode {
             val ip = map["ip"].orEmpty().trim()
             val port = map["port"]?.toIntOrNull() ?: return null
             val sid = map["sid"].orEmpty().trim().ifBlank { "8888" }
+            val role = map["role"].orEmpty().trim().lowercase().let {
+                if (it == "receiver" || it == "sender") it else ""
+            }
             if (ip.isEmpty() || port !in 1024..65535) return null
-            return Payload(ip, port, sid)
+            return Payload(ip, port, sid, role)
         }
 
         // 兜底：直接把 "192.168.1.5:7007" 贴进来也能用

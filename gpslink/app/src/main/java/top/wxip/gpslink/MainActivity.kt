@@ -3,11 +3,14 @@ package top.wxip.gpslink
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
+import android.content.BroadcastReceiver
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -17,6 +20,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.method.ScrollingMovementMethod
 import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
@@ -24,8 +28,10 @@ import android.widget.LinearLayout
 import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.widget.SwitchCompat
+import top.wxip.gpslink.ui.CompassView
 import top.wxip.gpslink.ui.SatelliteBarsView
 import top.wxip.gpslink.ui.SatelliteSkyView
+import top.wxip.gpslink.ui.SpeedGaugeView
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
@@ -172,6 +178,23 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     /** 上次发送端文案指纹，避免状态流里反复 setText */
     private var lastSenderShown = ""
 
+    /** 本机局域网地址列表上次渲染的指纹（地址变化才重建行） */
+    private var lanSig = ""
+
+    /** 赞赏码面板是否展开 */
+    private var rewardOpen = false
+
+    // ---- 蓝牙搜索与配对（经典蓝牙 RFCOMM 选择设备用） ----
+    private data class BtItem(var mac: String, var name: String, var rssi: Int, var bonded: Boolean)
+    private val btFound = LinkedHashMap<String, BtItem>()
+    private val btOrder = ArrayList<String>()
+    private var btAdapter: BluetoothAdapter? = null
+    private var btReceiver: BroadcastReceiver? = null
+    private var btDialog: AlertDialog? = null
+    private var btLabels: ArrayAdapter<String>? = null
+    private var btPendingBond = ""
+    private var btScanning = false
+
     /** 界面事件入口：按钮、开关、扫码回调都落到这里，直接在主线程执行业务动作 */
     private fun act(action: String, data: JSONObject = JSONObject()) {
         if (isFinishing || isDestroyed) return
@@ -196,7 +219,14 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 "background" -> openAppSettings()
                 "permissions" -> withPermission { publishChecks() }
                 "recheck" -> publishChecks()
-                "pick-bt" -> withPermission { pickBtDevice() }
+                "pick-bt" -> withPermission { startBtScan() }
+                "shizuku-refresh" -> {
+                    refreshShizukuUi()
+                    publishChecks()
+                    toast("已重新检测 Shizuku 状态")
+                }
+                "shizuku-repair" -> onShizukuRepair()
+                "copy-coord" -> copyCoord()
                 "probe" -> runProbe()
                 "theme" -> applyThemeMode(data.optString("value", "system"))
                 "autostart" -> {
@@ -363,6 +393,21 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<Button>(R.id.btn_diag_share)?.setOnClickListener { act("diag-share") }
         // 诊断报告可能很长（超过 maxHeight），必须挂滚动方法才能上下翻看
         findViewById<TextView>(R.id.diag_detail)?.movementMethod = ScrollingMovementMethod.getInstance()
+
+        // 连接页 · 本机局域网地址刷新
+        findViewById<Button>(R.id.btn_lan_refresh)?.setOnClickListener { renderLanAddrs(true) }
+
+        // 卫星页 · 复制当前坐标；连接页坐标瓦片点一下也能复制
+        findViewById<Button>(R.id.btn_copy_coord)?.setOnClickListener { act("copy-coord") }
+        findViewById<TextView>(R.id.fix_coord)?.setOnClickListener { copyCoord() }
+
+        // 授权页 · Shizuku 刷新与一键增强
+        findViewById<Button>(R.id.btn_shizuku_refresh)?.setOnClickListener { act("shizuku-refresh") }
+        findViewById<Button>(R.id.btn_shizuku_repair)?.setOnClickListener { act("shizuku-repair") }
+
+        // 关于页 · 赞赏码展开/收起与放大查看
+        findViewById<LinearLayout>(R.id.reward_row)?.setOnClickListener { toggleReward() }
+        findViewById<ImageView>(R.id.reward_qr)?.setOnClickListener { showRewardDialog() }
     }
 
     private fun showPage(key: String) {
@@ -417,6 +462,418 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 }
             }
         }
+    }
+
+    // ---------------------------------------------------------------- 本机局域网地址
+    /**
+     * 列出当前获取到的所有本机局域网地址（排除蜂窝与 169.254 链路本地）。
+     *
+     * 多网卡是常态：手机可能同时开着 Wi-Fi 和热点，车机可能同时有 Wi-Fi 与有线。
+     * 对方连的是哪个网，就填哪个地址；第一项是系统推荐（也是二维码里写的那个）。
+     */
+    private fun renderLanAddrs(force: Boolean = false) {
+        val list = NetInfo.allIpv4()
+        val primary = NetInfo.localIpv4()
+        val sig = list.joinToString("|") { "${it.ifName}:${it.ip}" } + "#" + primary
+        if (!force && sig == lanSig) return
+        lanSig = sig
+        val host = findViewById<LinearLayout>(R.id.lan_addr_list) ?: return
+        host.removeAllViews()
+        val dp = resources.displayMetrics.density
+        if (list.isEmpty()) {
+            host.addView(TextView(this).apply {
+                text = "暂未检测到局域网地址：请先连接 Wi-Fi 或打开热点"
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+            })
+            return
+        }
+        list.forEach { addr ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                setPadding((12 * dp).toInt(), (9 * dp).toInt(), (8 * dp).toInt(), (9 * dp).toInt())
+                setBackgroundResource(R.drawable.bg_tile)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (6 * dp).toInt() }
+            }
+            val label = TextView(this).apply {
+                val tag = if (addr.ip == primary) " · 推荐" else ""
+                text = "${NetInfo.ifLabel(addr.ifName)}  ${addr.ip}$tag"
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, if (addr.ip == primary) R.color.brand else R.color.text_primary))
+                setSingleLine(true)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val sub = TextView(this).apply {
+                text = addr.ifName
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                setPadding((6 * dp).toInt(), 0, (6 * dp).toInt(), 0)
+            }
+            val copy = Button(this).apply {
+                text = "复制"
+                textSize = 12f
+                isAllCaps = false
+                minWidth = 0
+                minimumWidth = 0
+                minHeight = 0
+                minimumHeight = 0
+                setPadding((12 * dp).toInt(), (6 * dp).toInt(), (12 * dp).toInt(), (6 * dp).toInt())
+                setBackgroundResource(R.drawable.bg_step_btn)
+                setTextColor(ContextCompat.getColor(context, R.color.brand))
+                setOnClickListener { copyText(addr.ip) }
+            }
+            row.addView(label)
+            row.addView(sub)
+            row.addView(copy)
+            row.setOnClickListener { copyText(addr.ip) }
+            host.addView(row)
+        }
+    }
+
+    // ---------------------------------------------------------------- 赞赏码
+    private fun toggleReward() {
+        rewardOpen = !rewardOpen
+        applyRewardUi()
+    }
+
+    private fun applyRewardUi() {
+        val panel = findViewById<LinearLayout>(R.id.reward_panel) ?: return
+        panel.visibility = if (rewardOpen) View.VISIBLE else View.GONE
+        findViewById<TextView>(R.id.reward_arrow)?.text = if (rewardOpen) "收起 ▴" else "展开 ▾"
+    }
+
+    private fun showRewardDialog() {
+        if (isFinishing || isDestroyed) return
+        val dp = resources.displayMetrics.density
+        val iv = ImageView(this).apply {
+            setImageResource(R.drawable.ic_reward_code)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setBackgroundColor(android.graphics.Color.WHITE)
+            val pad = (10 * dp).toInt()
+            setPadding(pad, pad, pad, pad)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, (300 * dp).toInt()
+            )
+        }
+        AlertDialog.Builder(this)
+            .setTitle("赞赏支持作者")
+            .setView(iv)
+            .setMessage("微信扫码赞赏，软件开发不易，感谢支持。\n有问题可联系微信：andy_xiaolei")
+            .setPositiveButton("关闭", null)
+            .show()
+    }
+
+    private fun copyCoord() {
+        val s = LinkBus.status
+        if (s.lat == 0.0 && s.lon == 0.0) {
+            toast("暂无可复制的坐标：定位尚未就绪")
+            return
+        }
+        copyText("%.6f, %.6f".format(java.util.Locale.US, s.lat, s.lon))
+    }
+
+    /**
+     * Shizuku 一键增强：自动授予模拟位置 AppOp + 加入 Doze 白名单。
+     * 都需要 Shizuku 已授权；结果逐条写日志并刷新界面。
+     */
+    private fun onShizukuRepair() {
+        if (!ShizukuHelper.isAvailable()) {
+            toast("未检测到 Shizuku：请先安装并启动 Shizuku")
+            return
+        }
+        if (!ShizukuHelper.hasPermission()) {
+            ShizukuHelper.requestPermission(SHIZUKU_REQUEST_CODE)
+            toast("请先在 Shizuku 弹窗中允许授权，再回来点一次")
+            return
+        }
+        val pkg = packageName
+        LinkBus.log("Shizuku 增强：正在授权模拟位置并加入后台白名单…")
+        thread {
+            val mock = try { ShizukuHelper.grantMockLocation(pkg) } catch (_: Throwable) { null }
+            val idle = try { ShizukuHelper.whitelistBattery(pkg) } catch (_: Throwable) { null }
+            uiHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                val m = when (mock) {
+                    true -> "模拟位置已授权"
+                    false -> "模拟位置授权失败"
+                    null -> "模拟位置授权未执行"
+                }
+                val b = when (idle) {
+                    true -> "已加入电池白名单"
+                    false -> "加入白名单失败"
+                    null -> "加入白名单未执行"
+                }
+                LinkBus.log("Shizuku 增强结果：$m；$b")
+                toast("Shizuku 增强：$m；$b")
+                publishChecks()
+                refreshShizukuUi()
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 蓝牙搜索与配对
+    /**
+     * 打开蓝牙设备搜索对话框（经典蓝牙，RFCOMM 用）。
+     *
+     * 以前只列已配对设备，需要用户自己去系统设置里配对；现在在应用内直接搜索、
+     * 点击未配对设备会自动 createBond()，配对成功即选中并关闭对话框。
+     * 调用前已经由 withPermission 拿到 BLUETOOTH_SCAN/CONNECT（Android 12+）。
+     */
+    @SuppressLint("MissingPermission")
+    private fun startBtScan() {
+        val adapter = (getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
+        if (adapter == null) {
+            toast("本机不支持蓝牙")
+            return
+        }
+        if (!adapter.isEnabled) {
+            toast("请先打开蓝牙")
+            try {
+                startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
+            } catch (_: Throwable) {
+            }
+            return
+        }
+        stopBtScan()
+        btAdapter = adapter
+        btFound.clear()
+        btOrder.clear()
+        btPendingBond = ""
+        // 已配对设备先放进来
+        try {
+            adapter.bondedDevices?.forEach { d ->
+                val mac = try { d.address } catch (_: Throwable) { null } ?: return@forEach
+                btFound[mac] = BtItem(mac, safeBtName(d), 0, true)
+                btOrder.add(mac)
+            }
+        } catch (_: Throwable) {
+        }
+
+        val labelAdapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, ArrayList<String>())
+        btLabels = labelAdapter
+
+        val dlg = AlertDialog.Builder(this)
+            .setTitle("蓝牙设备 · 正在搜索…")
+            .setAdapter(labelAdapter) { _, which ->
+                val mac = btOrder.getOrNull(which) ?: return@setAdapter
+                onBtItemClick(mac)
+            }
+            .setNeutralButton("重新搜索", null)
+            .setNegativeButton("关闭", null)
+            .create()
+        dlg.setOnShowListener {
+            // 覆盖 neutral 默认行为：重新发起一轮搜索而不是关闭对话框
+            dlg.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { restartBtDiscovery() }
+        }
+        dlg.setOnDismissListener { stopBtScan() }
+        btDialog = dlg
+        dlg.show()
+
+        // 发现设备 / 搜索结束 / 配对状态变化
+        val filter = IntentFilter().apply {
+            addAction(BluetoothDevice.ACTION_FOUND)
+            addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED)
+            addAction(BluetoothDevice.ACTION_BOND_STATE_CHANGED)
+        }
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                when (intent.action) {
+                    BluetoothDevice.ACTION_FOUND -> {
+                        val device = btDeviceExtra(intent) ?: return
+                        val mac = try { device.address } catch (_: Throwable) { null } ?: return
+                        val rssi = intent.getShortExtra(BluetoothDevice.EXTRA_RSSI, Short.MIN_VALUE).toInt()
+                        val existing = btFound[mac]
+                        val bonded = try {
+                            device.bondState == BluetoothDevice.BOND_BONDED
+                        } catch (_: Throwable) {
+                            existing?.bonded ?: false
+                        }
+                        val name = safeBtName(device).ifBlank { existing?.name ?: "未知设备" }
+                        btFound[mac] = BtItem(mac, name, rssi, bonded)
+                        if (!btOrder.contains(mac)) btOrder.add(mac)
+                        refreshBtDialog()
+                    }
+
+                    BluetoothAdapter.ACTION_DISCOVERY_FINISHED -> {
+                        btScanning = false
+                        btDialog?.setTitle("蓝牙设备 · 点击配对并选择")
+                    }
+
+                    BluetoothDevice.ACTION_BOND_STATE_CHANGED -> {
+                        val device = btDeviceExtra(intent) ?: return
+                        val mac = try { device.address } catch (_: Throwable) { null } ?: return
+                        val state = intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.ERROR)
+                        val prev = intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE, BluetoothDevice.ERROR)
+                        if (state == BluetoothDevice.BOND_BONDED) {
+                            btFound[mac]?.bonded = true
+                            if (mac == btPendingBond) {
+                                btPendingBond = ""
+                                selectBtDevice(mac, safeBtName(device))
+                            } else {
+                                refreshBtDialog()
+                            }
+                        } else if (state == BluetoothDevice.BOND_NONE && prev == BluetoothDevice.BOND_BONDING) {
+                            if (mac == btPendingBond) {
+                                btPendingBond = ""
+                                toast("配对失败或被取消，可重试或在系统蓝牙设置中配对")
+                            }
+                            btFound[mac]?.bonded = false
+                            refreshBtDialog()
+                        }
+                    }
+                }
+            }
+        }
+        btReceiver = receiver
+        try {
+            ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        } catch (_: Throwable) {
+            // 个别 ROM 对 registerReceiver 标志位敏感，退回旧接口再试一次
+            try {
+                @Suppress("DEPRECATION")
+                registerReceiver(receiver, filter)
+            } catch (_: Throwable) {
+            }
+        }
+        refreshBtDialog()
+        restartBtDiscovery()
+    }
+
+    /** 兼容读取 ACTION_FOUND / ACTION_BOND_STATE_CHANGED 里的 BluetoothDevice（Android 13 起旧的 getParcelableExtra 被废弃） */
+    private fun btDeviceExtra(intent: Intent): BluetoothDevice? = try {
+        if (Build.VERSION.SDK_INT >= 33) {
+            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE)
+        }
+    } catch (_: Throwable) {
+        null
+    }
+
+    private fun restartBtDiscovery() {
+        val adapter = btAdapter ?: return
+        try {
+            if (adapter.isDiscovering) adapter.cancelDiscovery()
+            btScanning = adapter.startDiscovery()
+            btDialog?.setTitle(if (btScanning) "蓝牙设备 · 正在搜索…" else "蓝牙设备 · 点击配对并选择")
+            if (!btScanning) toast("无法开始搜索：请检查蓝牙与「附近设备」权限")
+        } catch (t: Throwable) {
+            toast("搜索失败：${t.message ?: "缺少蓝牙权限"}")
+        }
+    }
+
+    private fun safeBtName(d: BluetoothDevice?): String = try {
+        d?.name?.takeIf { it.isNotBlank() } ?: d?.address ?: "未知设备"
+    } catch (_: Throwable) {
+        try {
+            d?.address ?: "未知设备"
+        } catch (_: Throwable) {
+            "未知设备"
+        }
+    }
+
+    /** 生成列表标签并同步 btOrder 顺序（已配对优先、信号强的靠前），保证点击下标一致 */
+    private fun buildBtLabelList(): List<String> {
+        btOrder.sortWith(
+            compareByDescending<String> { btFound[it]?.bonded == true }
+                .thenByDescending { btFound[it]?.rssi ?: Int.MIN_VALUE }
+        )
+        val labels = ArrayList<String>()
+        for (mac in btOrder) {
+            val item = btFound[mac] ?: continue
+            val state = if (item.bonded) "已配对" else "未配对"
+            val signal = if (item.rssi > -127 && !item.bonded) " · 信号 ${item.rssi}dBm" else ""
+            labels.add("${item.name}\n$mac · $state$signal")
+        }
+        return labels
+    }
+
+    private fun refreshBtDialog() {
+        val adapter = btLabels ?: return
+        val labels = buildBtLabelList()
+        adapter.clear()
+        adapter.addAll(labels)
+        adapter.notifyDataSetChanged()
+        if (labels.isEmpty()) {
+            btDialog?.setTitle(if (btScanning) "蓝牙设备 · 正在搜索…" else "蓝牙设备 · 未发现设备（可点重新搜索）")
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun onBtItemClick(mac: String) {
+        val item = btFound[mac] ?: return
+        if (item.bonded) {
+            selectBtDevice(mac, item.name)
+            return
+        }
+        val adapter = btAdapter ?: return
+        try {
+            // 搜索过程中配对容易失败，先停掉搜索
+            if (adapter.isDiscovering) adapter.cancelDiscovery()
+            btScanning = false
+            val device = adapter.getRemoteDevice(mac)
+            if (device.bondState == BluetoothDevice.BOND_BONDED) {
+                selectBtDevice(mac, item.name)
+                return
+            }
+            btPendingBond = mac
+            btDialog?.setTitle("正在配对 ${item.name}…")
+            toast("正在配对 ${item.name}，请在弹窗里确认配对码")
+            if (!device.createBond()) {
+                btPendingBond = ""
+                toast("无法发起配对：请在系统蓝牙设置里手动配对")
+                openBtSettings()
+                btDialog?.setTitle("蓝牙设备 · 点击配对并选择")
+            }
+        } catch (t: Throwable) {
+            btPendingBond = ""
+            toast("配对失败：${t.message ?: "缺少蓝牙权限"}")
+        }
+    }
+
+    private fun selectBtDevice(mac: String, name: String) {
+        btMac = mac
+        Prefs.saveBtMac(this, btMac)
+        publishBtLabel()
+        toast("已选择 $name")
+        try {
+            btDialog?.dismiss()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun openBtSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+        } catch (t: Throwable) {
+            toast("无法打开蓝牙设置：${t.message}")
+        }
+    }
+
+    /** 关闭搜索、注销广播、释放对话框引用；对话框消失或页面销毁时都要调用 */
+    private fun stopBtScan() {
+        try {
+            if (btAdapter?.isDiscovering == true) btAdapter?.cancelDiscovery()
+        } catch (_: Throwable) {
+        }
+        btScanning = false
+        btReceiver?.let {
+            try {
+                unregisterReceiver(it)
+            } catch (_: Throwable) {
+            }
+        }
+        btReceiver = null
+        btDialog = null
+        btLabels = null
+        btAdapter = null
+        btPendingBond = ""
     }
 
     private fun orientationValueOf(id: Int): String = when (id) {
@@ -500,6 +957,19 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<Button>(R.id.stop).text = if (receive) "停止接收" else "停止共享"
         findViewById<TextView>(R.id.link_peer).text =
             if (receive) "另一台手机" else "另一台设备"
+        // 扫码方向：车机多是接收端且没有摄像头，所以由发送端（手机）扫接收端（车机）屏幕上的二维码；
+        // 没有摄像头的设备直接把按钮置灰并说明该怎么做，避免用户点了没反应
+        val camera = hasCamera()
+        findViewById<Button>(R.id.btn_scan)?.apply {
+            text = when {
+                camera && receive -> "扫码连接发送端"
+                camera -> "扫码连接接收端"
+                receive -> "本机无摄像头 · 请用发送端扫上方二维码"
+                else -> "本机无摄像头 · 请用接收端扫上方二维码"
+            }
+            isEnabled = camera
+            alpha = if (camera) 1f else 0.6f
+        }
         applyModeUi(currentLink())
         renderStepCard()
         renderHeroSteps()
@@ -1283,6 +1753,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 renderHeroSteps()
                 renderAutoReconnect()
                 syncProfileUi()
+                // 卫星页「信号与卫星详情」实时刷新；本机地址列表在地址变化时才重建
+                renderSatDetail(d)
+                renderLanAddrs()
             }
             "satellites" -> {
                 findViewById<TextView>(R.id.sat_sub).text =
@@ -1318,6 +1791,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                         else -> "按当前收到卫星的载波统计，共 ${bandCount} 个频点。"
                     }
                 }
+                renderSatConstellations()
             }
             "log" -> {
                 val lines = (data as? JSONArray)?.let { arr ->
@@ -1508,15 +1982,31 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         }
     }
 
-    /** 打开扫码页；相机权限在扫码页内部按需申请 */
+    /** 打开扫码页；相机权限与无摄像头提示都在扫码页/这里先行拦截 */
     private fun startScan() {
-        startActivityForResult(Intent(this, ScanActivity::class.java), REQ_SCAN)
+        if (!hasCamera()) {
+            toast("本机没有摄像头：请让有摄像头的设备扫本机二维码，或手动填写对方 IP")
+            return
+        }
+        val hint = if (uiRole == "sender") "对准接收端（车机）屏幕上的二维码" else "对准发送端手机上的二维码"
+        startActivityForResult(
+            Intent(this, ScanActivity::class.java).putExtra(ScanActivity.EXTRA_HINT, hint),
+            REQ_SCAN
+        )
+    }
+
+    private fun hasCamera(): Boolean = try {
+        packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+    } catch (_: Throwable) {
+        false
     }
 
     /**
-     * 处理扫码结果：把地址、端口、房间码填进界面并直接开始接收。
+     * 处理扫码结果：按二维码声明的角色决定本机当哪一端。
      *
-     * 只填参数不自动连接会让用户以为没反应，所以这里填完立刻启动。
+     * - 扫到「接收端」的码（车机/平板显示的码）→ 本机作为发送端，直接往它的地址发定位；
+     * - 扫到「发送端」的码 → 本机作为接收端，去接收它；
+     * - 旧版本二维码没有 role 字段 → 按本机当前所选角色决定。
      */
     private fun handleScanResult(raw: String) {
         val payload = ConnectCode.decode(raw)
@@ -1524,13 +2014,24 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             toast("无法识别的二维码")
             return
         }
+        val targetRole = when (payload.role) {
+            "receiver" -> "sender"
+            "sender" -> "receiver"
+            else -> uiRole
+        }
+        val receiver = targetRole == "receiver"
+        // 扫码时可能已有任务在跑：先停掉再按新参数启动，避免用户点了没反应
+        val wasRunning = LinkBus.status.running
+        if (wasRunning) act("stop")
         findViewById<EditText>(R.id.host).setText(payload.ip)
         findViewById<EditText>(R.id.port).setText(payload.port.toString())
         findViewById<EditText>(R.id.sid).setText(payload.sid)
-        findViewById<RadioGroup>(R.id.role).check(R.id.role_receive)
+        findViewById<RadioGroup>(R.id.role).check(if (receiver) R.id.role_receive else R.id.role_send)
         findViewById<RadioGroup>(R.id.mode).check(R.id.mode_lan)
-        toast("已连接 ${payload.ip}:${payload.port}")
-        act("start", currentConfig())
+        val what = if (receiver) "接收端" else "发送端"
+        toast("已连接${what} ${payload.ip}:${payload.port}（房间码 ${payload.sid}）")
+        val startIt = { if (!isFinishing && !isDestroyed) act("start", currentConfig()) }
+        if (wasRunning) uiHandler.postDelayed(startIt, 450L) else startIt()
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -1546,6 +2047,156 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
      * 二维码内容随 IP/端口/房间码变化，且只在「发送端运行中」时才展示——
      * 没跑起来时 IP 可能还没分配到，扫了也连不上。
      */
+    /** 只有文字真的变了才 setText，避免 10Hz 状态流反复触发 TextView 重新排版 */
+    private fun setTextIfChanged(id: Int, text: String) {
+        val tv = findViewById<TextView>(id) ?: return
+        if (tv.text.toString() != text) tv.text = text
+    }
+
+    /** 卫星页：按星座统计「参与解算 / 可见」，如「北斗 18/33 · Galileo 8/20 · GPS 5/19」 */
+    private fun renderSatConstellations() {
+        val list = lastSatList
+        val used = list.count { it.usedInFix }
+        setTextIfChanged(R.id.sat_sats, if (list.isEmpty()) "—" else "$used/${list.size}")
+        if (list.isEmpty()) {
+            setTextIfChanged(R.id.sat_constellations, "暂无卫星数据")
+            return
+        }
+        // 顺序：北斗 / GPS / Galileo / GLONASS / QZSS / SBAS / NavIC
+        val order = listOf(5, 1, 6, 3, 4, 2, 7, 8)
+        val out = ArrayList<String>()
+        for (c in order) {
+            val group = list.filter { it.constellation == c }
+            if (group.isEmpty()) continue
+            out.add("${Gnss.full(c)} ${group.count { it.usedInFix }}/${group.size}")
+        }
+        val known = list.count { it.constellation in order }
+        if (list.size > known) out.add("未知 ${list.size - known}")
+        setTextIfChanged(R.id.sat_constellations, out.joinToString("  ·  "))
+    }
+
+    /**
+     * 卫星页「信号与卫星详情」实时数据：大号坐标、航行仪表、2×3 数据网格与链路三灯。
+     * 布局在竖屏/横屏两套文件里都存在同样的 id，这里一律安全调用。
+     */
+    private fun renderSatDetail(d: JSONObject) {
+        val running = d.optBoolean("running")
+        val role = d.optString("role")
+        val online = d.optBoolean("online")
+        val bridging = d.optBoolean("bridging")
+        val lat = d.optDouble("lat", 0.0)
+        val lon = d.optDouble("lon", 0.0)
+        val acc = d.optDouble("accuracy", 0.0)
+        val alt = d.optDouble("altitude", 0.0)
+        val speed = d.optDouble("speed", 0.0)
+        val bearing = d.optDouble("bearing", -1.0)
+        val rate = d.optDouble("rateHz", 0.0)
+        val age = d.optLong("fixAgeMs", -1L)
+        val hasFix = lat != 0.0 || lon != 0.0
+        val loc = java.util.Locale.US
+
+        setTextIfChanged(R.id.sat_lat, if (hasFix) "%.6f".format(loc, lat) else "—")
+        setTextIfChanged(R.id.sat_lon, if (hasFix) "%.6f".format(loc, lon) else "—")
+        setTextIfChanged(R.id.sat_acc_badge, if (acc > 0.0) "±%.1f m".format(loc, acc) else "±— m")
+        setTextIfChanged(R.id.sat_age_badge, if (age >= 0) "年龄 ${age}ms" else "年龄 —")
+        setTextIfChanged(R.id.sat_alt, if (alt != 0.0) "%.0f m".format(loc, alt) else "—")
+        setTextIfChanged(R.id.sat_acc, if (acc > 0.0) "%.1f m".format(loc, acc) else "—")
+        setTextIfChanged(R.id.sat_rate, "%.1f Hz".format(loc, rate))
+        setTextIfChanged(R.id.sat_gspd, "%.1f m/s".format(loc, speed))
+        val mode = when {
+            !running -> "空闲"
+            d.optString("fixedName").isNotBlank() -> "固定点"
+            role == "SENDER" -> "发送"
+            else -> "接收"
+        }
+        setTextIfChanged(R.id.sat_mode, mode)
+
+        // 状态徽章
+        val stateText = when {
+            !running -> "未运行"
+            bridging -> "断链保持"
+            role == "SENDER" -> "发送中"
+            online -> "接收中"
+            else -> "等待接入"
+        }
+        val stateColor = when {
+            !running -> R.color.text_secondary
+            bridging -> R.color.warn
+            role == "SENDER" || online -> R.color.ok
+            else -> R.color.warn
+        }
+        val stateBg = when {
+            !running -> R.drawable.bg_tag_idle
+            bridging -> R.drawable.bg_tag_warn
+            role == "SENDER" || online -> R.drawable.bg_tag_ok
+            else -> R.drawable.bg_tag_warn
+        }
+        findViewById<TextView>(R.id.sat_state)?.apply {
+            if (text.toString() != stateText) text = stateText
+            setTextColor(ContextCompat.getColor(context, stateColor))
+            if (tag != stateBg) {
+                setBackgroundResource(stateBg)
+                tag = stateBg
+            }
+        }
+
+        // 航行仪表：车速换算成 km/h，航向无效时显示 --
+        findViewById<SpeedGaugeView>(R.id.speed_gauge)?.setSpeed((speed * 3.6).toFloat().coerceAtLeast(0f))
+        findViewById<CompassView>(R.id.compass)?.setBearing(if (bearing >= 0.0) bearing.toFloat() else -1f)
+
+        // 信号链路状态三灯：GNSS / 服务端口 / 对端
+        val link = Prefs.loadLink(this)
+        val cfg = Prefs.loadSend(this)
+        setTextIfChanged(
+            R.id.sat_link_gnss,
+            if (rate > 0f) "%.1fHz".format(loc, rate) else if (running && role == "SENDER") "等待定位" else "—"
+        )
+        setTextIfChanged(
+            R.id.sat_link_svc,
+            when (link) {
+                "ble" -> "BLE"
+                "rfcomm" -> "RFCOMM"
+                else -> ":${cfg.port}"
+            }
+        )
+        setTextIfChanged(
+            R.id.sat_link_peer,
+            when {
+                !running -> "未运行"
+                online -> "在线"
+                else -> "等待"
+            }
+        )
+        findViewById<TextView>(R.id.sat_link_gnss)?.setTextColor(
+            ContextCompat.getColor(this, if (rate > 0f) R.color.ok else R.color.text_secondary)
+        )
+        findViewById<TextView>(R.id.sat_link_svc)?.setTextColor(
+            ContextCompat.getColor(this, if (running) R.color.ok else R.color.text_secondary)
+        )
+        findViewById<TextView>(R.id.sat_link_peer)?.setTextColor(
+            ContextCompat.getColor(
+                this,
+                when {
+                    !running -> R.color.text_secondary
+                    online -> R.color.ok
+                    else -> R.color.warn
+                }
+            )
+        )
+        val peer = d.optString("peer")
+        setTextIfChanged(
+            R.id.sat_link_hint,
+            when {
+                !running -> "发送端 / 接收端未运行：到「连接」页点开始即可"
+                role == "SENDER" && online -> "发送端运行中 · 已连接接收端 ${peer.ifBlank { "" }}".trim()
+                role == "SENDER" -> "发送端运行中 · 正在等待接收端接入"
+                online -> "接收端运行中 · 正在接收 ${peer.ifBlank { "发送端" }} 的定位"
+                else -> "接收端运行中 · 正在等待发送端接入"
+            }
+        )
+        renderSatConstellations()
+    }
+
     /** 二维码缓存：地址/端口/房间码没变就不重新编码，别让每秒的状态刷新都重画一张图 */
     private var qrCacheKey = ""
 
@@ -1554,9 +2205,16 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         val image = findViewById<ImageView>(R.id.qr_image)
         val addr = findViewById<TextView>(R.id.qr_address)
         val hint = findViewById<TextView>(R.id.qr_hint)
+        val title = findViewById<TextView>(R.id.qr_title)
 
         val role = LinkBus.status.role
-        if (!running || role == Role.RECEIVER) {
+        if (!running) {
+            card.visibility = View.GONE
+            return
+        }
+        // 仅局域网（UDP）链路需要二维码：蓝牙链路走自动发现/配对，不依赖 IP
+        val linkKind = if (role == Role.SENDER) currentLink() else Prefs.loadLink(this)
+        if (linkKind != "udp") {
             card.visibility = View.GONE
             return
         }
@@ -1568,18 +2226,23 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         val port = findViewById<EditText>(R.id.port).text.toString()
             .toIntOrNull() ?: Protocol.DEFAULT_PORT
         val sid = findViewById<EditText>(R.id.sid).text.toString().trim().ifBlank { "8888" }
+        val receiver = role == Role.RECEIVER
 
         card.visibility = View.VISIBLE
+        title?.text = if (receiver) "接收端二维码（给发送端扫）" else "发送端二维码（给接收端扫）"
         addr.text = "$ip:$port"
-        hint.text = "房间码 $sid · 两台设备需在同一 Wi-Fi 或热点下"
+        hint.text = if (receiver)
+            "房间码 $sid · 用发送端手机的「扫码连接接收端」扫这个码，自动填入本机地址并开始共享"
+        else
+            "房间码 $sid · 用接收端的「扫码连接」扫这个码，或在发送端点「扫码连接接收端」；两台设备需在同一 Wi-Fi 或热点下"
 
-        // 二维码按屏幕宽度自适应：横屏车机上不要画成巨大的方块
-        val target = (minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) * 0.5)
-            .toInt().coerceIn(240, 720)
-        val key = "$ip:$port:$sid:$target"
+        // 二维码按布局里的固定尺寸（@dimen/qr_size）绘制：车机小屏也能完整显示，不再被裁掉
+        val target = resources.getDimensionPixelSize(R.dimen.qr_size).coerceIn(120, 720)
+        val roleTag = if (receiver) "receiver" else "sender"
+        val key = "$ip:$port:$sid:$target:$roleTag"
         // drawable 为空说明视图刚被重建（旋转/切换页面），必须重新画一次
         if (key == qrCacheKey && image.drawable != null) return
-        val bmp = ConnectCode.qrBitmap(ConnectCode.encode(ip, port, sid), target)
+        val bmp = ConnectCode.qrBitmap(ConnectCode.encode(ip, port, sid, roleTag), target)
         if (bmp != null) {
             qrCacheKey = key
             image.setImageBitmap(bmp)
@@ -2020,6 +2683,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         publishChecks()
         syncOverlay()
         publishBtLabel()
+        // 网络可能在后台期间变化（连上/断开 Wi-Fi、开热点），回到前台刷新本机地址列表
+        renderLanAddrs(true)
         // provider 是系统级共享资源，它的创建/撤销只由 ReceiveService 负责：
         // 这里曾经按“服务没在跑”就 release()，但 running 只是内存里的状态位，
         // 服务刚 stopSelf、或状态尚未置位的窗口里会误拆服务正在用的 provider，
@@ -2038,6 +2703,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         LinkBus.remove(this)
         // 静态监听器会持有本 Activity 的回调，页面销毁必须摘掉
         ShizukuHelper.stopObserving()
+        stopBtScan()
         satMonitor.stop()
         rateProbe.stop()
         uiHandler.removeCallbacks(remoteExpiry)
@@ -2191,6 +2857,11 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 state.text = "已授权。关闭后系统只保留 GPS/传感器定位，退出接收服务时自动恢复。"
                 badge("可增强", R.color.brand, R.drawable.bg_tag)
             }
+        }
+        // 一键增强只在 Shizuku 已授权时可用
+        findViewById<Button>(R.id.btn_shizuku_repair)?.apply {
+            isEnabled = granted
+            alpha = if (granted) 1f else 0.5f
         }
     }
 
@@ -2376,15 +3047,18 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             ) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
-            if (useBt && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            // 蓝牙链路（RFCOMM 搜索配对 / BLE 收发）在 Android 12+ 都需要 CONNECT；
+            // 按界面当前选中的传输方式判断，不能只看启动时缓存的 useBt（切到蓝牙后还没点开始）
+            val btLink = currentLink() != "udp"
+            if ((useBt || btLink) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 ContextCompat.checkSelfPermission(
                     this@MainActivity, Manifest.permission.BLUETOOTH_CONNECT
                 ) != PackageManager.PERMISSION_GRANTED
             ) {
                 add(Manifest.permission.BLUETOOTH_CONNECT)
             }
-            // BLE 作接收端要广播（ADVERTISE），作发送端要扫描（SCAN）
-            if (Prefs.loadLink(this@MainActivity) == "ble" &&
+            // 搜索周围设备（经典蓝牙配对选设备、BLE 接收端广播/发送端扫描）需要 SCAN
+            if ((btLink || Prefs.loadLink(this@MainActivity) != "udp") &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 ContextCompat.checkSelfPermission(
                     this@MainActivity, Manifest.permission.BLUETOOTH_SCAN
@@ -2392,7 +3066,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             ) {
                 add(Manifest.permission.BLUETOOTH_SCAN)
             }
-            if (Prefs.loadLink(this@MainActivity) == "ble" &&
+            if ((btLink || Prefs.loadLink(this@MainActivity) == "ble") &&
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 ContextCompat.checkSelfPermission(
                     this@MainActivity, Manifest.permission.BLUETOOTH_ADVERTISE
@@ -2412,47 +3086,6 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             pendingAction = action
             permLauncher.launch(needed.toTypedArray())
         }
-    }
-
-    @SuppressLint("MissingPermission")
-    private fun pickBtDevice() {
-        val adapter = (getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager).adapter
-        if (adapter == null) {
-            toast("本机不支持蓝牙")
-            return
-        }
-        if (!adapter.isEnabled) {
-            toast("请先打开蓝牙")
-            try {
-                startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE))
-            } catch (_: Throwable) {
-            }
-            return
-        }
-
-        val bonded = try {
-            adapter.bondedDevices?.toList().orEmpty()
-        } catch (t: Throwable) {
-            toast("读取配对列表失败：${t.message}")
-            return
-        }
-        if (bonded.isEmpty()) {
-            toast("没有已配对的设备，请先在系统蓝牙设置里配对")
-            return
-        }
-
-        val labels = bonded.map { "${it.name ?: "未知设备"}\n${it.address}" }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("选择接收端")
-            .setItems(labels) { _, which ->
-                val d = bonded[which]
-                btMac = d.address
-                Prefs.saveBtMac(this, btMac)
-                publishBtLabel()
-                toast("已选择 ${d.name ?: d.address}")
-            }
-            .setNegativeButton("取消", null)
-            .show()
     }
 
 
