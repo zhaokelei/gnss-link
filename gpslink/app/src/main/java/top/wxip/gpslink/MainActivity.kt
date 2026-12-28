@@ -353,10 +353,27 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
         // 连接页
         findViewById<RadioGroup>(R.id.role).setOnCheckedChangeListener { _, id ->
-            if (!uiBinding) {
-                uiRole = if (id == R.id.role_receive) "receiver" else "sender"
-                refreshRoleUi()
+            if (uiBinding) return@setOnCheckedChangeListener
+            val target = if (id == R.id.role_receive) "receiver" else "sender"
+            val s = LinkBus.status
+            if (s.running) {
+                // 发送/接收运行中禁止切换角色：恢复为实际在跑的角色并明确提示先停止
+                val actual = if (s.role == Role.RECEIVER) "receiver" else "sender"
+                val actualId = if (actual == "receiver") R.id.role_receive else R.id.role_send
+                uiBinding = true
+                try {
+                    findViewById<RadioGroup>(R.id.role).check(actualId)
+                } finally {
+                    uiBinding = false
+                }
+                toast(
+                    if (actual == "receiver") "正在接收定位，请先停止接收再切换为共享定位"
+                    else "正在共享定位，请先停止共享再切换为接收定位"
+                )
+                return@setOnCheckedChangeListener
             }
+            uiRole = target
+            refreshRoleUi()
         }
         // start 的点击行为由 renderRunState 统一接管（未运行时启动、运行中则停止）
         renderRunState(LinkBus.status.running, LinkBus.status.role.name)
@@ -1301,6 +1318,45 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         applyModeUi(currentLink())
         renderStepCard()
         renderHeroSteps()
+        // 角色/运行态变化后同步一次锁定状态（运行中禁用发送/接收切换）
+        applyRoleLock(LinkBus.status.running)
+    }
+
+    /**
+     * 运行中锁定角色切换：
+     * - 发送或接收运行期间，把分段控件禁用并降到 0.55 透明度；
+     * - 同时把界面角色与 LinkBus 里真正在跑的角色对齐，避免界面显示「接收」而实际在发送；
+     * - 停止后自动解锁。
+     * @return 是否因为对齐实际角色而刷新了界面
+     */
+    private fun applyRoleLock(running: Boolean): Boolean {
+        val group = findViewById<RadioGroup>(R.id.role) ?: return false
+        val s = LinkBus.status
+        var roleChanged = false
+        if (running) {
+            val actual = if (s.role == Role.RECEIVER) "receiver" else "sender"
+            if (uiRole != actual) {
+                uiRole = actual
+                roleChanged = true
+            }
+            val targetId = if (actual == "receiver") R.id.role_receive else R.id.role_send
+            if (group.checkedRadioButtonId != targetId) {
+                uiBinding = true
+                try {
+                    group.check(targetId)
+                } finally {
+                    uiBinding = false
+                }
+            }
+        }
+        group.alpha = if (running) 0.55f else 1f
+        for (i in 0 until group.childCount) {
+            val child = group.getChildAt(i) ?: continue
+            child.isEnabled = !running
+            child.isClickable = !running
+        }
+        if (roleChanged) refreshRoleUi()
+        return roleChanged
     }
 
     // ---------------------------------------------------------------- 权限引导
@@ -1442,10 +1498,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         if (uiRole == "receiver" && !engine.isSelectedAsMockApp()) missing.add("模拟位置授权")
         val text = when {
             s.running && s.role == Role.RECEIVER ->
-                if (s.bridging) "断链保持中 · 5 秒内维持最后位置"
-                else "接收通道运行中 · 注入档案：${profileLabel()}"
+                (if (s.bridging) "断链保持中 · 5 秒内维持最后位置"
+                else "接收通道运行中 · 注入档案：${profileLabel()}") + " · 先停止才能切换角色"
             s.running ->
-                "正在采集并广播本机定位 · ${currentLinkLabel()}"
+                "正在采集并广播本机定位 · ${currentLinkLabel()} · 先停止才能切换角色"
             missing.isEmpty() -> "已就绪 · 点下方按钮即可开始"
             else -> "还差 ${missing.size} 步：${missing.joinToString("、")}"
         }
@@ -2046,6 +2102,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 val paused = d.optString("fixedName").isNotBlank() && d.optBoolean("fixedOverride")
                 val bridging = d.optBoolean("bridging")
                 val waiting = d.optString("role") == "RECEIVER" && !d.optBoolean("online") && !paused
+                // 先按真实运行角色对齐 UI 并锁定/解锁角色切换，再刷新按钮与徽标
+                applyRoleLock(running)
                 syncPresetState()
                 renderRunState(running, d.optString("role"))
                 findViewById<Button>(R.id.stop).isEnabled = running
@@ -2694,6 +2752,11 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         if (!hasLocationPermission()) {
             renderPermissionBanner()
             toast("本机自测需要定位权限，请先授权")
+            return
+        }
+        // 已有共享/接收任务在跑时不允许直接叠一个本机自测，避免两个发送端/接收端同时抢占端口
+        if (LinkBus.status.running && !localLoopRunning) {
+            toast("当前有共享或接收任务在运行，请先停止再使用本机自测")
             return
         }
         // 与接收端一致：注入位置需要本机是模拟位置应用
