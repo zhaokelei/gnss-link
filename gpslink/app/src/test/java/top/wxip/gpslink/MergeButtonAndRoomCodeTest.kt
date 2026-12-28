@@ -114,4 +114,52 @@ class MergeButtonAndRoomCodeTest {
         assertTrue(tv.text.lines().size <= 6)
         assertEquals(collapsedH, tv.layoutParams.height)
     }
+
+    private fun containsView(root: android.view.View, id: Int): Boolean {
+        if (root.id == id) return true
+        if (root is android.view.ViewGroup) {
+            for (i in 0 until root.childCount) {
+                if (containsView(root.getChildAt(i), id)) return true
+            }
+        }
+        return false
+    }
+
+    private fun cardOf(v: android.view.View, mustContainId: Int): android.view.View {
+        var cur: android.view.View? = v
+        while (cur != null) {
+            val p = cur.parent as? android.view.View
+            if (p == null || containsView(cur, mustContainId)) return cur
+            cur = p
+        }
+        return v
+    }
+
+    @Test
+    fun `日志展开按钮和条数归属运行日志卡而不在实时状态卡`() {
+        val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
+        shadowOf(activity.mainLooper).idle()
+        val toggle = activity.findViewById<android.view.View>(R.id.btn_log_toggle)
+        val count = activity.findViewById<android.view.View>(R.id.log_count)
+        val header = activity.findViewById<android.view.View>(R.id.log_header)
+        val overlayQuick = activity.findViewById<android.view.View>(R.id.btn_overlay_quick)
+
+        val toggleCard = cardOf(toggle, R.id.logs)
+        val countCard = cardOf(count, R.id.logs)
+        val headerCard = cardOf(header, R.id.logs)
+        assertTrue("展开按钮必须在包含运行日志 logs 的同一张卡片里", toggleCard === cardOf(count, R.id.logs))
+        assertTrue("卡片必须同时包含日志控件", containsView(toggleCard, R.id.logs))
+        assertFalse("日志展开按钮不能出现在实时状态卡片里", containsView(cardOf(overlayQuick, R.id.link_ip), R.id.btn_log_toggle))
+        assertTrue("log_header 必须在运行日志卡", containsView(log_card_verify(toggleCard, headerCard), R.id.log_header))
+        assertTrue("实时状态卡不应包含 log_header", !containsView(cardOf(overlayQuick, R.id.link_ip), R.id.log_header))
+
+        // 点悬浮窗按钮不能触发日志展开切换
+        val beforeText = toggle.let { (it as TextView).text.toString() }
+        overlayQuick.performClick()
+        shadowOf(activity.mainLooper).idle()
+        assertEquals("点悬浮窗按钮不应改变日志展开按钮文案", beforeText, (toggle as TextView).text.toString())
+    }
+
+    private fun log_card_verify(a: android.view.View, b: android.view.View): android.view.View =
+        if (a === b) a else b
 }
