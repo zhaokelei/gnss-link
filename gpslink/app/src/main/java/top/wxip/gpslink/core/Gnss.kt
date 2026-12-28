@@ -1,6 +1,5 @@
 package top.wxip.gpslink.core
 
-import android.location.GnssStatus
 import java.util.Locale
 
 /** 星座 / 频段 的展示规则，仿 GPS Test 的分类方式 */
@@ -79,58 +78,139 @@ object Gnss {
     }
 
     /**
-     * 由载波频率反推频段名。
+     * 按「星座 + 载波频率」给出频段名。
      *
-     * Android 11（API 30）起 GnssStatus 才会给出每颗卫星的载波频率，
-     * 之前拿不到，只能显示 "—"。
+     * 同一个频率在不同星座里叫法不同：1575.42MHz 对 GPS 是 L1、对北斗是 B1C、
+     * 对 Galileo 是 E1、对 QZSS 是 L1；1176.45MHz 对 GPS 是 L5、对北斗是 B2a、
+     * 对 Galileo 是 E5a。之前只按频率映射成 L1/L5，会把北斗/伽利略的频段都叫错。
+     *
+     * 频率对照（MHz，参考北斗官网与 NovAtel GNSS 频点表）：
+     *  GPS      L1 1575.42 / L2 1227.60 / L5 1176.45
+     *  北斗     B1I 1561.098 / B1C 1575.42 / B2a 1176.45 / B2b(B2I) 1207.14 / B3I 1268.52
+     *  Galileo  E1 1575.42 / E5a 1176.45 / E5b 1207.14 / E5 1191.795 / E6 1278.75
+     *  GLONASS  G1 1598~1609 / G2 1242~1252 / G3 1202.025
+     *  QZSS     L1 1575.42 / L2 1227.60 / L5 1176.45 / L6 1278.75
+     *  NavIC    L5 1176.45 / S 2492.028；SBAS L1 1575.42 / L5 1176.45
      */
-    fun band(freqHz: Float): String = when {
-        freqHz <= 0f -> "—"
-        near(freqHz, 1575.42e6) -> "L1"
-        near(freqHz, 1176.45e6) -> "L5"
-        near(freqHz, 1227.60e6) -> "L2"
-        near(freqHz, 1561.098e6) -> "B1I"
-        near(freqHz, 1207.14e6) -> "B2I"
-        near(freqHz, 1602.0e6) -> "G1"
-        near(freqHz, 1246.0e6) -> "G2"
-        else -> String.format(Locale.US, "%.0fM", freqHz / 1e6)
+    fun bandLabel(constellation: Int, freqHz: Float): String {
+        if (freqHz <= 0f) return "—"
+        val mhz: Double = freqHz.toDouble() / 1e6
+        fun near(target: Double, tol: Double = 4.0) = Math.abs(mhz - target) < tol
+        return when (constellation) {
+            C_GPS -> when {
+                near(1575.42) -> "L1"
+                near(1227.60) -> "L2"
+                near(1176.45) -> "L5"
+                else -> rawName(mhz)
+            }
+            C_BEIDOU -> when {
+                near(1561.098) -> "B1I"
+                near(1575.42) -> "B1C"
+                near(1176.45) -> "B2a"
+                near(1207.14) -> "B2b"
+                near(1268.52) -> "B3I"
+                else -> rawName(mhz)
+            }
+            C_GALILEO -> when {
+                near(1575.42) -> "E1"
+                near(1176.45) -> "E5a"
+                near(1207.14) -> "E5b"
+                near(1191.795) -> "E5"
+                near(1278.75) -> "E6"
+                else -> rawName(mhz)
+            }
+            C_GLONASS -> when {
+                mhz in 1597.0..1608.0 -> "G1"
+                mhz in 1242.0..1253.0 -> "G2"
+                mhz in 1199.0..1205.0 -> "G3"
+                else -> rawName(mhz)
+            }
+            C_QZSS -> when {
+                near(1575.42) -> "L1"
+                near(1227.60) -> "L2"
+                near(1176.45) -> "L5"
+                near(1278.75) -> "L6"
+                else -> rawName(mhz)
+            }
+            C_SBAS -> when {
+                near(1575.42) -> "L1"
+                near(1176.45) -> "L5"
+                else -> rawName(mhz)
+            }
+            C_IRNSS, C_NAVIC -> when {
+                near(1176.45) -> "L5"
+                near(2492.028) -> "S"
+                else -> rawName(mhz)
+            }
+            else -> when {
+                near(1575.42) -> "L1"
+                near(1176.45) -> "L5"
+                near(1227.60) -> "L2"
+                near(1561.098) -> "B1I"
+                near(1207.14) -> "B2b"
+                near(1268.52) -> "B3I"
+                near(1278.75) -> "L6"
+                else -> rawName(mhz)
+            }
+        }
     }
 
-    private fun near(v: Float, target: Double, tol: Double = 3.0e6): Boolean =
-        Math.abs(v - target) < tol
+    /** 旧接口：不知道星座时按通用频率命名，保留给外部兼容调用 */
+    fun band(freqHz: Float): String = bandLabel(C_UNKNOWN, freqHz)
 
-    /**
-     * 把当前实际收到的频点去重（按 0.1 MHz 粒度）。
-     *
-     * 返回的是频率值列表，比如 [1.17645E9, 1.57542E9]。
-     * 数量决定"单频/双频/三频/四频"。
-     */
+    private fun rawName(mhz: Double): String = String.format(Locale.US, "%.0fM", mhz)
+
+    /** 把当前实际收到的频点去重（按 0.1 MHz 粒度），仅供兼容/排障使用 */
     fun distinctFreqs(list: List<SatInfo>): List<Float> =
         list.filter { it.freqHz > 0f }
             .map { (Math.round(it.freqHz / 1e5) * 1e5).toFloat() }
             .distinct()
             .sorted()
 
-    /** 频段数量描述 */
-    fun bandCountLabel(n: Int): String = when (n) {
+    /** 频段数量描述：单频 / 双频 / 三频 / 四频 */
+    fun bandClass(n: Int): String = when (n) {
         0 -> "频段未知"
         1 -> "单频"
         2 -> "双频"
         3 -> "三频"
         4 -> "四频"
-        else -> "${n} 频"
+        else -> "${n}频"
     }
 
-    /**
-     * 从「实际收到的卫星」推算当前观测量属于几频。
-     *
-     * 注意这不是问手机硬件支持几频，而是问此刻空中的卫星信号覆盖了几个频段。
-     * 统计口径：把所有可见卫星携带的频点去重，数量即几频。
-     * 一颗卫星都没拿到频点（API 30 以下）时返回 0，界面显示「频段未知」。
-     */
+    /** 兼容旧调用：全局去重频点数 */
+    fun bandCountLabel(n: Int): String = bandClass(n)
+
     fun observedBandCount(list: List<SatInfo>): Int = distinctFreqs(list).size
 
-    /** 频点对应的频段名列表，用于在界面上列出具体是哪几个频段 */
-    fun observedBands(list: List<SatInfo>): List<String> =
-        distinctFreqs(list).map { band(it) }
+    fun observedBands(list: List<SatInfo>): List<String> = distinctFreqs(list).map { band(it) }
+
+    /**
+     * 按星座分别统计频段。
+     *
+     * 返回顺序固定：北斗 → GPS → Galileo → GLONASS → QZSS → SBAS → NavIC → 未知；
+     * 每个星座内的频段按频率从高到低排列且去重。
+     * 例：北斗三频(B1I/B1C/B2a/B3I) + GPS 双频(L1/L5) + Galileo 双频(E1/E5a)。
+     */
+    fun bandsByConstellation(list: List<SatInfo>): List<Pair<String, List<String>>> {
+        val order = listOf(C_BEIDOU, C_GPS, C_GALILEO, C_GLONASS, C_QZSS, C_SBAS, C_IRNSS, C_NAVIC, C_UNKNOWN)
+        val out = ArrayList<Pair<String, List<String>>>()
+        for (c in order) {
+            val bands = list.filter { it.constellation == c && it.freqHz > 0f }
+                .sortedByDescending { it.freqHz }
+                .map { bandLabel(it.constellation, it.freqHz) }
+                .filter { it != "—" }
+                .distinct()
+            if (bands.isEmpty()) continue
+            out.add(full(c) to bands)
+        }
+        return out
+    }
+
+    /** 概览文案：如「北斗 三频 · GPS 双频 · Galileo 双频」 */
+    fun bandSummaryShort(list: List<SatInfo>): String =
+        bandsByConstellation(list).joinToString(" · ") { (name, bands) -> "$name ${bandClass(bands.size)}" }
+
+    /** 明细文案：如「北斗 B1I+B1C+B2a · GPS L1+L5 · Galileo E1+E5a」 */
+    fun bandSummaryDetail(list: List<SatInfo>): String =
+        bandsByConstellation(list).joinToString(" · ") { (name, bands) -> "$name ${bands.joinToString("+")}" }
 }

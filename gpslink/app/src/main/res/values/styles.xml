@@ -379,4 +379,14 @@
         <item name="android:gravity">center</item>
         <item name="android:singleLine">true</item>
     </style>
+
+    <!-- 设置页分组小标题：让多组功能一眼分开 -->
+    <style name="GnssGroupTitle">
+        <item name="android:textColor">@color/brand</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:layout_marginLeft">4dp</item>
+        <item name="android:layout_marginTop">6dp</item>
+        <item name="android:layout_marginBottom">10dp</item>
+    </style>
 </resources>

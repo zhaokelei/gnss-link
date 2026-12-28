@@ -50,7 +50,7 @@
                 android:textColor="@color/warn"
                 android:textSize="@dimen/caption_text" />
 
-            <Button
+            <android.widget.Button
                 android:id="@+id/perm_banner_btn"
                 style="@style/GnssStepBtn"
                 android:layout_marginLeft="8dp"
@@ -226,7 +226,6 @@
                 </LinearLayout>
             </LinearLayout>
 
-
             <!-- 连接信息（手动配对码）：IP:端口 + 房间码，一键复制 -->
             <LinearLayout
                 android:layout_width="match_parent"
@@ -251,11 +250,12 @@
                     android:textColor="@color/hero_text"
                     android:textSize="@dimen/caption_text" />
 
-                <Button
+                <android.widget.Button
                     android:id="@+id/btn_copy_pair"
                     style="@style/GnssHeroBtnGhost"
                     android:layout_width="wrap_content"
                     android:layout_height="32dp"
+                android:layout_marginLeft="8dp"
                     android:minHeight="32dp"
                     android:minWidth="0dp"
                     android:paddingLeft="12dp"
@@ -270,7 +270,7 @@
                 android:layout_marginTop="16dp"
                 android:orientation="horizontal">
 
-                <Button
+                <android.widget.Button
                     android:id="@+id/start"
                     style="@style/GnssHeroBtnPrimary"
                     android:layout_width="0dp"
@@ -278,7 +278,7 @@
                     android:layout_weight="1"
                     android:text="@string/btn_send" />
 
-                <Button
+                <android.widget.Button
                     android:id="@+id/stop"
                     style="@style/GnssHeroBtnGhost"
                     android:layout_width="0dp"
@@ -289,7 +289,7 @@
                     android:text="停止" />
             </LinearLayout>
 
-            <Button
+            <android.widget.Button
                 android:id="@+id/local_loop"
                 style="@style/GnssHeroBtnGhost"
                 android:layout_width="match_parent"
@@ -354,7 +354,7 @@
                         android:text="共享与接收都需要精确定位权限" />
                 </LinearLayout>
 
-                <Button
+                <android.widget.Button
                     android:id="@+id/step_perm_btn"
                     style="@style/GnssStepBtn"
                     android:layout_marginLeft="8dp"
@@ -390,7 +390,7 @@
                         android:text="接收端必需：在开发者选项里选择本应用为模拟位置应用" />
                 </LinearLayout>
 
-                <Button
+                <android.widget.Button
                     android:id="@+id/step_mock_btn"
                     style="@style/GnssStepBtn"
                     android:layout_marginLeft="8dp"
@@ -426,7 +426,7 @@
                         android:text="可选：防止息屏或切后台后被系统清理" />
                 </LinearLayout>
 
-                <Button
+                <android.widget.Button
                     android:id="@+id/step_keep_btn"
                     style="@style/GnssStepBtn"
                     android:layout_marginLeft="8dp"
@@ -434,7 +434,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <Button
+        <android.widget.Button
             android:id="@+id/btn_scan"
             style="@style/GnssScanRow"
             android:text="扫码连接共享端　›" />
@@ -501,7 +501,7 @@
                     android:layout_weight="1"
                     android:text="实时状态" />
 
-                <Button
+                <android.widget.Button
                     android:id="@+id/btn_overlay_quick"
                     style="@style/GnssStepBtn"
                     android:text="开启悬浮窗" />
@@ -571,7 +571,7 @@
             </LinearLayout>
         </LinearLayout>
 
-        <Button
+        <android.widget.Button
             android:id="@+id/btn_open_sat"
             style="@style/GnssLinkBtn"
             android:text="查看信号与卫星详情  ›" />
@@ -588,7 +588,7 @@
                     android:layout_weight="1"
                     android:text="本机局域网地址" />
 
-                <Button
+                <android.widget.Button
                     android:id="@+id/btn_lan_refresh"
                     style="@style/GnssStepBtn"
                     android:layout_marginLeft="8dp"
@@ -610,68 +610,5 @@
                 android:orientation="vertical" />
         </LinearLayout>
 
-        <LinearLayout style="@style/GnssCard">
-
-            <TextView
-                style="@style/GnssCardTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="采样能力" />
-
-            <TextView
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="保持室外或窗边，检测约需 12 秒。用来确认本机 GPS 实际能跑多快。" />
-
-            <Button
-                android:id="@+id/btn_probe"
-                style="@style/GnssBtn"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/touch_min"
-                android:layout_marginTop="12dp"
-                android:text="检测频率" />
-
-            <TextView
-                android:id="@+id/probe_result"
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="@color/brand" />
-        </LinearLayout>
-
-        <LinearLayout style="@style/GnssCard">
-
-            <LinearLayout style="@style/GnssSectionRow">
-
-                <TextView
-                    style="@style/GnssCardTitle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="运行日志" />
-
-                <Button
-                    android:id="@+id/btn_clear_log"
-                    style="@style/GnssStepBtn"
-                    android:text="清除日志" />
-            </LinearLayout>
-
-            <TextView
-                android:id="@+id/logs"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_field"
-                android:fontFamily="monospace"
-                android:maxHeight="240dp"
-                android:maxLines="500"
-                android:minLines="6"
-                android:scrollbars="vertical"
-                android:padding="12dp"
-                android:text="暂无日志"
-                android:textColor="@color/log_text"
-                android:textSize="@dimen/caption_text" />
-        </LinearLayout>
     </LinearLayout>
 </ScrollView>

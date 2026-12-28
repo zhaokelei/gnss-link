@@ -105,7 +105,7 @@ class SatelliteBarsView @JvmOverloads constructor(
             }
 
             small.color = if (s.usedInFix) textColor else dimColor
-            val label = String.format(Locale.US, "%.0f  %s", s.cn0, Gnss.band(s.freqHz))
+            val label = String.format(Locale.US, "%.0f  %s", s.cn0, Gnss.bandLabel(s.constellation, s.freqHz))
             drawCenter(canvas, label, barRight + 8f * d, cy, small)
 
             top += rowHeight

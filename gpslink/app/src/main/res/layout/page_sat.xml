@@ -63,13 +63,13 @@
                     android:layout_height="1dp"
                     android:layout_weight="1" />
 
-                <Button
+                <android.widget.Button
                     android:id="@+id/btn_open_map"
                     style="@style/GnssStepBtn"
                     android:layout_marginRight="6dp"
                     android:text="地图查看" />
 
-                <Button
+                <android.widget.Button
                     android:id="@+id/btn_copy_coord"
                     style="@style/GnssStepBtn"
                     android:text="复制坐标" />

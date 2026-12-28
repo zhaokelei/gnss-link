@@ -277,11 +277,18 @@ object OverlayHud {
         }
     }
 
-    /** 命中测试：把目标视图的矩形换算到 root 坐标系再比对 */
+    /**
+     * 命中测试：把目标视图的矩形换算到 root 坐标系再比对。
+     *
+     * 注意 Rect 必须先由 getDrawingRect 填成目标自身的绘制区域（0,0,w,h）——
+     * 直接 new Rect() 是空矩形，换算后宽高仍然是 0，contains() 永远返回 false，
+     * 表现就是「点详情没反应」。
+     */
     private fun isHit(rootView: ViewGroup, target: View, x: Float, y: Float): Boolean {
         if (target.visibility != View.VISIBLE) return false
         return try {
             val r = Rect()
+            target.getDrawingRect(r)
             rootView.offsetDescendantRectToMyCoords(target, r)
             r.contains(x.toInt(), y.toInt())
         } catch (t: Throwable) {

@@ -1349,7 +1349,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 }
             }
         }
-        group.alpha = if (running) 0.55f else 1f
+        group.alpha = if (running) 0.7f else 1f
         for (i in 0 until group.childCount) {
             val child = group.getChildAt(i) ?: continue
             child.isEnabled = !running
@@ -2175,26 +2175,22 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 findViewById<TextView>(R.id.sat_snr).text =
                     if (lastSatList.isEmpty()) "—" else "%.1f dB-Hz".format(avg)
 
-                // 按「当前收到的卫星」统计频段，而不是手机硬件支持几频：
-                // 手机标称多频，但此刻空中的卫星可能只覆盖到 L1 单频
-                val bandCount = Gnss.observedBandCount(lastSatList)
-                val bands = Gnss.observedBands(lastSatList)
+                // 按星座分别统计频段：GPS L1/L2/L5、北斗 B1I/B1C/B2a/B2b/B3I、
+                // Galileo E1/E5a/E5b/E6、GLONASS G1/G2/G3、QZSS L1/L2/L5/L6、NavIC L5/S；
+                // 不再把所有星座的频点混在一起数成「N 频」，且只统计当前实际收到的卫星
+                val groups = Gnss.bandsByConstellation(lastSatList)
+                val anyMulti = groups.any { it.second.size >= 2 }
                 findViewById<TextView>(R.id.sat_bands).apply {
-                    text = if (bandCount == 0) "—"
-                    else Gnss.bandCountLabel(bandCount) + " · " + bands.joinToString("/")
-                    setTextColor(
-                        ContextCompat.getColor(
-                            context,
-                            if (bandCount >= 2) R.color.ok else R.color.text_primary
-                        )
-                    )
+                    text = if (groups.isEmpty()) "—" else Gnss.bandSummaryShort(lastSatList)
+                    setTextColor(ContextCompat.getColor(context, if (anyMulti) R.color.ok else R.color.text_primary))
                 }
                 findViewById<TextView>(R.id.sat_bands_hint).apply {
                     visibility = View.VISIBLE
                     text = when {
                         lastSatList.isEmpty() -> "等待卫星数据后统计频段。"
-                        bandCount == 0 -> "当前系统不提供载波频率，无法判断频段（需 Android 11 及以上）。"
-                        else -> "按当前收到卫星的载波统计，共 ${bandCount} 个频点。"
+                        groups.isEmpty() -> "当前系统不提供载波频率，无法判断频段（需 Android 11 及以上）。"
+                        else -> "明细：" + Gnss.bandSummaryDetail(lastSatList) +
+                            "（按当前实际收到的卫星载波区分；Android 11 以下系统不提供载波频率）"
                     }
                 }
                 renderSatConstellations()
@@ -3198,12 +3194,12 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         remoteAt = SystemClock.elapsedRealtime()
         publishSatellites()
         uiHandler.removeCallbacks(remoteExpiry)
-        uiHandler.postDelayed(remoteExpiry, 6001)
+        uiHandler.postDelayed(remoteExpiry, 3501)
     }
 
     private fun publishSatellites() {
         val receiver = LinkBus.status.role == Role.RECEIVER
-        val fresh = SystemClock.elapsedRealtime() - remoteAt < 6000
+        val fresh = SystemClock.elapsedRealtime() - remoteAt < 3500
         val items = if (receiver) { if (fresh) remoteSats else emptyList() } else localSats
         lastSatList = items
         val array = JSONArray()
@@ -3211,12 +3207,12 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             array.put(JSONObject().put("svid", sat.svid).put("name", Gnss.short(sat.constellation))
                 .put("cn0", sat.cn0.toDouble()).put("elevation", sat.elevation.toDouble())
                 .put("azimuth", sat.azimuth.toDouble()).put("used", sat.usedInFix)
-                .put("band", Gnss.band(sat.freqHz))
+                .put("band", Gnss.bandLabel(sat.constellation, sat.freqHz))
                 .put("freq", (sat.freqHz / 1e6).toDouble()))
         }
         emit("satellites", JSONObject().put("items", array).put("source", if (receiver) {
-            if (fresh) "来自 $remoteFrom" else "等待发送端卫星数据"
-        } else "本机 GNSS 信号"))
+            if (fresh) "来自发送端 $remoteFrom · 实时同步（${remoteSats.size} 颗）" else "等待发送端卫星数据…"
+        } else "本机 GNSS · 实时（${localSats.size} 颗）"))
     }
 
     private fun publishChecks() {

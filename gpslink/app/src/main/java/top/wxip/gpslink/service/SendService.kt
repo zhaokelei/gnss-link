@@ -693,6 +693,8 @@ class SendService : Service(), LocationListener {
         }
         // 记住最近握手的接收端，下次启动优先单播给它；路由器重新分配 IP 时靠广播兜底找回
         (addr.hostAddress ?: "").takeIf { it.isNotBlank() }?.let { rememberReceiver(it) }
+        // 刚连上就把当前卫星快照补发一次，接收端卫星页无需等下一个 1 秒周期
+        if (!useBt) sendHandler?.post { sendSatsNow() }
     }
 
     /** 记住最近一次握手成功的接收端 IP，只在变化时落盘 */
@@ -777,6 +779,17 @@ class SendService : Service(), LocationListener {
         }
     }
 
+    /** 立即把当前卫星快照发给接收端，供连接建立与每秒同步调用 */
+    private fun sendSatsNow() {
+        val sats = latestSats
+        if (sats.isEmpty()) return
+        lastSatSentAt = System.currentTimeMillis()
+        sendBytes(
+            SatWire.encode(sid, sats).toString().toByteArray(Charsets.UTF_8),
+            countRate = false
+        )
+    }
+
     /** 每秒统计速率、更新在线状态。注意：这里不再清空 peer。 */
     private val ticker = object : Runnable {
         override fun run() {
@@ -793,12 +806,9 @@ class SendService : Service(), LocationListener {
             // 卫星快照每 2 秒发一次，不跟定位帧同频 —— 它变化慢，没必要每帧都发
             val nowMs = System.currentTimeMillis()
             val linked = if (useBt) bt?.connected == true else peer != null
-            if (linked && latestSats.isNotEmpty() && nowMs - lastSatSentAt >= 2000) {
-                lastSatSentAt = nowMs
-                sendBytes(
-                    SatWire.encode(sid, latestSats).toString().toByteArray(Charsets.UTF_8),
-                    countRate = false
-                )
+            // 卫星快照每秒同步一次（原来 2 秒，接收端看起来明显滞后）；连上对端瞬间也会立即补发
+            if (linked && latestSats.isNotEmpty() && nowMs - lastSatSentAt >= 1000) {
+                sendSatsNow()
             }
 
             if (txCount >= 20 && rxCount == 0L && !warnedNoReply) {

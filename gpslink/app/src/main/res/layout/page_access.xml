@@ -98,7 +98,7 @@
                 android:layout_marginTop="16dp"
                 android:orientation="horizontal">
 
-                <Button
+                <android.widget.Button
                     android:id="@+id/btn_permissions"
                     style="@style/GnssBtn"
                     android:layout_width="0dp"
@@ -106,7 +106,7 @@
                     android:layout_weight="1"
                     android:text="允许定位权限" />
 
-                <Button
+                <android.widget.Button
                     android:id="@+id/btn_mock"
                     style="@style/GnssBtnPrimary"
                     android:layout_width="0dp"
@@ -116,7 +116,7 @@
                     android:text="选择模拟位置应用" />
             </LinearLayout>
 
-            <Button
+            <android.widget.Button
                 android:id="@+id/btn_background"
                 style="@style/GnssBtn"
                 android:layout_width="match_parent"
@@ -124,7 +124,7 @@
                 android:layout_marginTop="10dp"
                 android:text="允许后台定位" />
 
-            <Button
+            <android.widget.Button
                 android:id="@+id/btn_battery"
                 style="@style/GnssBtn"
                 android:layout_width="match_parent"
@@ -132,135 +132,13 @@
                 android:layout_marginTop="10dp"
                 android:text="关闭电池优化" />
 
-            <Button
+            <android.widget.Button
                 android:id="@+id/btn_recheck"
                 style="@style/GnssBtn"
                 android:layout_width="match_parent"
                 android:layout_height="@dimen/touch_min"
                 android:layout_marginTop="10dp"
                 android:text="重新检查状态" />
-        </LinearLayout>
-
-        <LinearLayout style="@style/GnssCard">
-
-            <LinearLayout style="@style/GnssSectionRow">
-
-                <TextView
-                    style="@style/GnssCardTitle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Shizuku 增强（可选）" />
-
-                <TextView
-                    android:id="@+id/shizuku_tag"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_tag_idle"
-                    android:paddingLeft="10dp"
-                    android:paddingTop="4dp"
-                    android:paddingRight="10dp"
-                    android:paddingBottom="4dp"
-                    android:text="未检测"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="@dimen/caption_text" />
-            </LinearLayout>
-
-            <TextView
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="用 Shizuku 可关闭系统融合定位、代授权模拟位置与加入后台白名单；需已安装 Shizuku 并授权。" />
-
-            <TextView
-                android:id="@+id/shizuku_state"
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="正在检测 Shizuku…" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <Button
-                    android:id="@+id/btn_shizuku_refresh"
-                    style="@style/GnssStepBtn"
-                    android:text="刷新状态" />
-
-                <TextView
-                    style="@style/GnssHint"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="10dp"
-                    android:layout_marginTop="0dp"
-                    android:layout_weight="1"
-                    android:text="在 Shizuku App 里启动服务后，点刷新即可识别" />
-            </LinearLayout>
-
-            <Button
-                android:id="@+id/btn_shizuku"
-                style="@style/GnssBtn"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/touch_min"
-                android:layout_marginTop="10dp"
-                android:text="检测中…" />
-
-            <Button
-                android:id="@+id/btn_shizuku_repair"
-                style="@style/GnssBtn"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/touch_min"
-                android:layout_marginTop="8dp"
-                android:enabled="false"
-                android:text="一键增强：授权模拟位置 + 后台白名单" />
-
-            <TextView
-                android:id="@+id/shizuku_boundary"
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="边界说明：Shizuku（ADB Shell）可关闭系统融合定位、代授权模拟位置、加入电池白名单并查看系统定位模式；但不能抹除 Root 级的 isMock 标记，也不能伪造底层硬件卫星。" />
-        </LinearLayout>
-
-        <LinearLayout style="@style/GnssCard">
-
-            <TextView
-                style="@style/GnssCardTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="注入自检" />
-
-            <TextView
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="点一个地点即开始持续注入，按钮变为「注入中」；此时的接收会暂停，发送端数据不参与注入。再点一次取消注入，恢复接收共享端坐标。" />
-
-            <LinearLayout
-                android:id="@+id/preset_list"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:orientation="vertical" />
-
-            <TextView
-                android:id="@+id/preset_state"
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="@color/brand" />
-
-            <TextView
-                android:id="@+id/preset_verify_hint"
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="如何判断模拟位置是否成功：\n1. 用导航软件看蓝点，与注入坐标一致即为成功；\n2. 也可对照「连接」页显示的坐标，两者相差应在几米内；\n3. 若蓝点仍在你自己所在位置，说明本机 GPS 还在生效，需要确认「选择模拟位置信息应用」已选中本应用。" />
         </LinearLayout>
 
         <LinearLayout style="@style/GnssCard">
@@ -327,7 +205,7 @@
                     android:track="@drawable/switch_track" />
             </LinearLayout>
 
-            <Button
+            <android.widget.Button
                 android:id="@+id/btn_overlay"
                 style="@style/GnssBtn"
                 android:layout_width="match_parent"
@@ -346,9 +224,94 @@
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
+                    android:text="Shizuku 增强（可选）" />
+
+                <TextView
+                    android:id="@+id/shizuku_tag"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_tag_idle"
+                    android:paddingLeft="10dp"
+                    android:paddingTop="4dp"
+                    android:paddingRight="10dp"
+                    android:paddingBottom="4dp"
+                    android:text="未检测"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="@dimen/caption_text" />
+            </LinearLayout>
+
+            <TextView
+                style="@style/GnssHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="用 Shizuku 可关闭系统融合定位、代授权模拟位置与加入后台白名单；需已安装 Shizuku 并授权。" />
+
+            <TextView
+                android:id="@+id/shizuku_state"
+                style="@style/GnssHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="正在检测 Shizuku…" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <android.widget.Button
+                    android:id="@+id/btn_shizuku_refresh"
+                    style="@style/GnssStepBtn"
+                    android:text="刷新状态" />
+
+                <TextView
+                    style="@style/GnssHint"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="10dp"
+                    android:layout_marginTop="0dp"
+                    android:layout_weight="1"
+                    android:text="在 Shizuku App 里启动服务后，点刷新即可识别" />
+            </LinearLayout>
+
+            <android.widget.Button
+                android:id="@+id/btn_shizuku"
+                style="@style/GnssBtn"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/touch_min"
+                android:layout_marginTop="10dp"
+                android:text="检测中…" />
+
+            <android.widget.Button
+                android:id="@+id/btn_shizuku_repair"
+                style="@style/GnssBtn"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/touch_min"
+                android:layout_marginTop="8dp"
+                android:enabled="false"
+                android:text="一键增强：授权模拟位置 + 后台白名单" />
+
+            <TextView
+                android:id="@+id/shizuku_boundary"
+                style="@style/GnssHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="边界说明：Shizuku（ADB Shell）可关闭系统融合定位、代授权模拟位置、加入电池白名单并查看系统定位模式；但不能抹除 Root 级的 isMock 标记，也不能伪造底层硬件卫星。" />
+        </LinearLayout>
+
+        <LinearLayout style="@style/GnssCard">
+
+            <LinearLayout style="@style/GnssSectionRow">
+
+                <TextView
+                    style="@style/GnssCardTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
                     android:text="命令行授权" />
 
-                <Button
+                <android.widget.Button
                     android:id="@+id/btn_copy_adb"
                     style="@style/GnssBtn"
                     android:layout_width="wrap_content"

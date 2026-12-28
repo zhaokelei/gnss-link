@@ -18,7 +18,7 @@ data class SatStats(
 /**
  * 卫星状态的传输编解码。
  *
- * 用数组而不是对象键名，是为了把 30 颗卫星压在 900 字节以内 ——
+ * 用数组而不是对象键名，是为了把卫星列表压到最小（最多 48 颗） ——
  * UDP 单包上限 1400，留足余量；蓝牙是流式，但小包也更省电。
  *
  * 每颗卫星编码成 [svid, 星座, cn0, 频率MHz, 是否参与定位, 仰角°, 方位角°]。
@@ -26,7 +26,7 @@ data class SatStats(
  */
 object SatWire {
 
-    private const val MAX_SATS = 40
+    private const val MAX_SATS = 48
 
     fun stats(list: List<SatInfo>): SatStats {
         if (list.isEmpty()) return SatStats.EMPTY
@@ -42,7 +42,9 @@ object SatWire {
 
     fun encode(sid: String, list: List<SatInfo>): JSONObject {
         val arr = JSONArray()
-        list.take(MAX_SATS).forEach { s ->
+        // 参与解算的卫星优先编码，避免可见星过多时把 used 星截掉导致两端统计不一致
+        list.sortedWith(compareByDescending<SatInfo> { it.usedInFix }.thenByDescending { it.cn0 })
+            .take(MAX_SATS).forEach { s ->
             val e = JSONArray()
             e.put(s.svid)
             e.put(s.constellation)
