@@ -36,6 +36,17 @@
     <color name="running">#12A06B</color>
     <color name="running_pressed">#0E8759</color>
 
+    <!-- 主状态卡（浅色主题下也是深墨蓝，形成"黑色名片"的身份感） -->
+    <color name="hero_start">#0E1A33</color>
+    <color name="hero_mid">#16294E</color>
+    <color name="hero_end">#2A4C96</color>
+    <color name="hero_text">#FFFFFF</color>
+    <color name="hero_text_muted">#B9C8E8</color>
+    <color name="hero_text_dark">#12203C</color>
+
+    <!-- 信息瓦片底色 -->
+    <color name="tile_bg">#F4F7FE</color>
+
     <!-- 功能色 -->
     <color name="pill_bg">#EEF1F6</color>
     <color name="field_bg">#F5F7FB</color>

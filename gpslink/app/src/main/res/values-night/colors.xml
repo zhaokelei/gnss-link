@@ -31,6 +31,15 @@
     <color name="running">#1FBF83</color>
     <color name="running_pressed">#188F62</color>
 
+    <color name="hero_start">#0A1324</color>
+    <color name="hero_mid">#102148</color>
+    <color name="hero_end">#223F86</color>
+    <color name="hero_text">#FFFFFF</color>
+    <color name="hero_text_muted">#A9BCE0</color>
+    <color name="hero_text_dark">#0E1B33</color>
+
+    <color name="tile_bg">#172133</color>
+
     <color name="pill_bg">#232E42</color>
     <color name="field_bg">#212B3E</color>
     <color name="log_bg">#0D1421</color>

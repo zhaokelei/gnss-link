@@ -1,5 +1,6 @@
 package top.wxip.gpslink.service
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Handler
@@ -26,6 +28,7 @@ import top.wxip.gpslink.core.Geo
 import top.wxip.gpslink.core.LinkBus
 import top.wxip.gpslink.core.LocationFrame
 import top.wxip.gpslink.core.NetInfo
+import top.wxip.gpslink.core.PredictionEngine
 import top.wxip.gpslink.core.Prefs
 import top.wxip.gpslink.core.PresetPlace
 import top.wxip.gpslink.core.Presets
@@ -34,6 +37,8 @@ import top.wxip.gpslink.core.Role
 import top.wxip.gpslink.core.SatStats
 import top.wxip.gpslink.core.SatWire
 import top.wxip.gpslink.core.TrackRecorder
+import top.wxip.gpslink.mock.InjectionProfile
+import top.wxip.gpslink.mock.InjectionProfiles
 import top.wxip.gpslink.mock.MockLocationEngine
 import top.wxip.gpslink.transport.BleServer
 import top.wxip.gpslink.transport.BtReceiver
@@ -61,6 +66,7 @@ class ReceiveService : Service() {
 
         const val ACTION_START = "top.wxip.gpslink.action.START_RECV"
         const val ACTION_SET_INJECT = "top.wxip.gpslink.action.SET_INJECT"
+        const val ACTION_SET_PROFILE = "top.wxip.gpslink.action.SET_PROFILE"
         const val ACTION_PLAY = "top.wxip.gpslink.action.PLAY_TRACK"
         const val ACTION_FIXED = "top.wxip.gpslink.action.FIXED_POINT"
         const val ACTION_CLEAR_FIXED = "top.wxip.gpslink.action.CLEAR_FIXED_POINT"
@@ -72,6 +78,7 @@ class ReceiveService : Service() {
         const val EXTRA_TRACK = "track_path"
         const val EXTRA_FIXED_KEY = "fixed_key"
         const val EXTRA_HOST = "host"
+        const val EXTRA_PROFILE = "profile"
 
         /**
          * 回放一条轨迹：不绑端口、不连蓝牙，只按记录时的节奏把帧重新注入系统。
@@ -143,6 +150,22 @@ class ReceiveService : Service() {
             val i = Intent(ctx, ReceiveService::class.java).apply {
                 action = ACTION_SET_INJECT
                 putExtra(EXTRA_INJECT, injectMs)
+            }
+            try {
+                ctx.startService(i)
+            } catch (_: Throwable) {
+            }
+        }
+
+        /**
+         * 运行中切换注入档案：写入偏好后让服务重新注册 provider。
+         * 若服务未运行，只落盘，下次开始接收时生效。
+         */
+        fun setProfile(ctx: Context, key: String) {
+            Prefs.saveInjectProfile(ctx, key)
+            val i = Intent(ctx, ReceiveService::class.java).apply {
+                action = ACTION_SET_PROFILE
+                putExtra(EXTRA_PROFILE, key)
             }
             try {
                 ctx.startService(i)
@@ -278,13 +301,15 @@ class ReceiveService : Service() {
     @Volatile
     private var satStats: SatStats = SatStats.EMPTY
 
-    /** 换帧时的残差，400ms 内线性衰减到 0，避免每秒"跳一下" */
-    @Volatile
-    private var offsetLat = 0.0
-    @Volatile
-    private var offsetLon = 0.0
-    @Volatile
-    private var offsetSetAt = 0L
+    /** 换帧时的残差与预测逻辑已整体迁移到 [PredictionEngine] */
+    /** 有界预测 + 断链桥接：跳变拒绝、最多 1.5s 线性外推、5s 内保持最后位置、残差平滑都在这里 */
+    private val predictor = PredictionEngine()
+
+    /** 断链状态机：0=正常 1=桥接保持 2=超时保持（用于只在跳变点写日志） */
+    private var bridgeState = 0
+
+    /** 跳变帧日志节流：一秒内只记一条 */
+    private var lastRejectLogAt = 0L
 
     /**
      * 固定点自检：非空时这一个点会持续注入，期间**暂停接收**发送端的数据。
@@ -310,14 +335,24 @@ class ReceiveService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // 运行中热切换注入档案：不需要重启服务，也不要求定位权限
+        if (intent?.action == ACTION_SET_PROFILE) {
+            val p = InjectionProfile.of(intent.getStringExtra(EXTRA_PROFILE) ?: Prefs.loadInjectProfile(this))
+            Prefs.saveInjectProfile(this, p.key)
+            if (running) reloadProfile(p) else stopSelf()
+            return START_STICKY
+        }
+
         if (intent?.action == ACTION_PLAY) {
-            startAsForeground()
+            if (!guardLocation()) return START_NOT_STICKY
+            if (!startAsForeground()) return START_NOT_STICKY
             startPlayback(intent.getStringExtra(EXTRA_TRACK).orEmpty())
             return START_NOT_STICKY
         }
 
         if (intent?.action == ACTION_FIXED) {
-            startAsForeground()
+            if (!guardLocation()) return START_NOT_STICKY
+            if (!startAsForeground()) return START_NOT_STICKY
             startFixed(intent.getStringExtra(EXTRA_FIXED_KEY).orEmpty())
             return START_NOT_STICKY
         }
@@ -359,12 +394,15 @@ class ReceiveService : Service() {
             link = Prefs.loadLink(this)
         }
 
-        startAsForeground()
+        // 未授权定位时不能启动 location 类型前台服务（Android 14 会直接抛 SecurityException），
+        // 这里统一前置拦截：写日志并安静退出，而不是崩溃
+        if (!guardLocation()) return START_NOT_STICKY
+        if (!startAsForeground()) return START_NOT_STICKY
 
         if (!running) {
             // 先把模拟位置准备好，失败就直接停，不浪费用户时间
             try {
-                engine.prepare()
+                engine.prepare(InjectionProfiles.load(this))
             } catch (t: Throwable) {
                 LinkBus.log(t.message ?: "模拟位置初始化失败")
                 LinkBus.update { it.copy(running = false, role = Role.NONE) }
@@ -376,7 +414,7 @@ class ReceiveService : Service() {
             // 正在做固定点自检（running 为真但没有任何传输通道）：
             // 用户此时点「开始接收」，要把真正的接收会话补起来，而不是当作已在运行直接返回。
             try {
-                engine.prepare()
+                engine.prepare(InjectionProfiles.load(this))
             } catch (t: Throwable) {
                 LinkBus.log(t.message ?: "模拟位置初始化失败")
                 stopSelf()
@@ -385,6 +423,39 @@ class ReceiveService : Service() {
             start()
         }
         return START_STICKY
+    }
+
+    /** 定位权限保护：缺权限时任何入口都只记录并停止，不抛异常 */
+    private fun guardLocation(): Boolean {
+        val ok = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!ok) {
+            LinkBus.log("缺少定位权限，接收端未启动：请先授予定位权限")
+            LinkBus.update { it.copy(running = false, role = Role.NONE) }
+            stopSelf()
+        }
+        return ok
+    }
+
+    /** 运行中切换注入档案：清掉旧 provider 后按新档案重新注册 */
+    private fun reloadProfile(p: InjectionProfile) {
+        try {
+            engine.release()
+            engine.prepare(p)
+            LinkBus.update {
+                it.copy(
+                    injectProfile = engine.effectiveProfile.label,
+                    bridging = false
+                )
+            }
+            LinkBus.log(
+                "注入档案已生效：${engine.effectiveProfile.label}（${engine.activeProviders.joinToString("/").ifEmpty { "无" }}）" +
+                    if (engine.effectiveProfile != p) "，当前档案不可用已回退到智能适配" else ""
+            )
+        } catch (t: Throwable) {
+            LinkBus.log("切换注入档案失败：${t.message ?: "未知原因"}")
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -428,13 +499,23 @@ class ReceiveService : Service() {
 
     // ---------------------------------------------------------------- 生命周期
 
-    private fun startAsForeground() {
+    private fun startAsForeground(): Boolean {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         } else 0
-        ServiceCompat.startForeground(
-            this, NOTIF_ID, buildNotification("等待发送端…"), type
-        )
+        return try {
+            ServiceCompat.startForeground(
+                this, NOTIF_ID, buildNotification("等待发送端…"), type
+            )
+            true
+        } catch (t: Throwable) {
+            // Android 12+ 后台启动限制 / Android 14 缺定位权限都会在这里抛异常，
+            // 必须兜住，否则服务启动失败会直接带崩整个进程
+            LinkBus.log("前台服务启动失败：${t.message ?: t.javaClass.simpleName}")
+            LinkBus.update { it.copy(running = false, role = Role.NONE) }
+            try { stopSelf() } catch (_: Throwable) { }
+            false
+        }
     }
 
     private fun createChannel() {
@@ -493,7 +574,7 @@ class ReceiveService : Service() {
             return
         }
         try {
-            engine.prepare()
+            engine.prepare(InjectionProfiles.load(this))
         } catch (t: Throwable) {
             LinkBus.log(t.message ?: "模拟位置初始化失败")
             LinkBus.update { it.copy(running = false, role = Role.NONE) }
@@ -574,7 +655,7 @@ class ReceiveService : Service() {
             return
         }
         try {
-            engine.prepare()
+            engine.prepare(InjectionProfiles.load(this))
         } catch (t: Throwable) {
             LinkBus.log(t.message ?: "模拟位置初始化失败")
             if (!running) {
@@ -711,8 +792,8 @@ class ReceiveService : Service() {
         fixedPlace = null
         lastFrame = null
         lastFrameElapsed = 0
-        offsetLat = 0.0
-        offsetLon = 0.0
+        predictor.reset()
+        bridgeState = 0
 
         if (socket != null || bt != null) {
             // 恢复接收前清掉暂停期间的统计口子，速率从下一帧重新计
@@ -741,8 +822,8 @@ class ReceiveService : Service() {
         lost = 0L
         lastFrame = null
         lastFrameElapsed = 0L
-        offsetLat = 0.0
-        offsetLon = 0.0
+        predictor.reset()
+        bridgeState = 0
         // 恢复后重新给发送端 5 秒窗口，否则第一条超时会立刻判成"发送端已断开"
         lastPeerAt = System.currentTimeMillis()
         lastLocAt = 0L
@@ -807,14 +888,29 @@ class ReceiveService : Service() {
 
         val ip = if (useBt) "" else NetInfo.localIpv4()
         if (fixedPlace != null) resetReceiveStats()
+        // 自动重连上次发送端：只在用户没有手动填 IP 时生效，优先单播给上次握手的地址
+        if (manualHost.isBlank() && Prefs.loadAutoReconnect(this)) {
+            val last = Prefs.loadLastSender(this)
+            if (last.isNotBlank()) {
+                manualHost = last
+                LinkBus.log("自动重连上次发送端：$last")
+            }
+        }
+        val profile = engine.effectiveProfile
         LinkBus.update {
             it.copy(
                 running = true, role = Role.RECEIVER, peer = fixedPlace?.name.orEmpty(),
                 online = fixedPlace != null,
                 localIp = ip, rxCount = 0, txCount = 0,
                 // 自检中点「开始接收」：固定点仍在注入，接收通道虽已建好但暂不处理数据
-                fixedOverride = fixedPlace != null
+                fixedOverride = fixedPlace != null,
+                bridging = false,
+                rejectedFrames = 0L,
+                injectProfile = profile.label
             )
+        }
+        if (fixedPlace == null) {
+            LinkBus.log("注入档案：${profile.label} · 提供者 ${engine.activeProviders.joinToString("/").ifEmpty { "无" }}")
         }
         if (link == "ble") {
             LinkBus.log("接收端启动（蓝牙 BLE）：房间码 $sid，等待 iPhone 连接")
@@ -874,6 +970,27 @@ class ReceiveService : Service() {
                     warnedLocStall = false
                 }
 
+                // 断链状态机：1.5s 内线性外推 → 5s 内停在终点保持（bridge）→ 超时原地保持（stale）
+                val snapNow = if (fixedPlace == null) predictor.snapshot(SystemClock.elapsedRealtime()) else null
+                val newBridge = when {
+                    snapNow == null -> 0
+                    snapNow.stale -> 2
+                    snapNow.bridging -> 1
+                    else -> 0
+                }
+                if (newBridge != bridgeState) {
+                    val silentSec = if (lastFrameElapsed > 0)
+                        (SystemClock.elapsedRealtime() - lastFrameElapsed) / 1000.0 else 0.0
+                    when (newBridge) {
+                        1 -> LinkBus.log(
+                            "定位帧中断 ${"%.1f".format(silentSec)} 秒，进入断链保持：停在最后位置，5 秒内等待恢复"
+                        )
+                        2 -> LinkBus.log("超过 5 秒未收到新定位帧：保持最后位置不再移动，等待发送端恢复")
+                        else -> if (bridgeState != 0) LinkBus.log("定位帧已恢复，退出断链保持")
+                    }
+                    bridgeState = newBridge
+                }
+
                 // 从系统读回当前定位，和刚注入的值比对 —— 证明注入真的生效了
                 val rb = engine.readBack()
                 val inj = lastInjected
@@ -917,7 +1034,10 @@ class ReceiveService : Service() {
                         verifyProvider = rb?.provider ?: "",
                         verifyLat = rb?.lat ?: 0.0,
                         verifyLon = rb?.lon ?: 0.0,
-                        verifyDeltaM = delta
+                        verifyDeltaM = delta,
+                        bridging = bridgeState == 1,
+                        rejectedFrames = predictor.rejectedFrames,
+                        injectProfile = engine.effectiveProfile.label
                     )
                 }
                 // BLE 分片丢帧诊断：计数有增长、且距上次打印超过 5 秒，才写一条，避免刷屏
@@ -953,8 +1073,14 @@ class ReceiveService : Service() {
         val injector = object : Runnable {
             override fun run() {
                 if (!running) return
-                if (fixedPlace == null && injectIntervalMs < 1000) {
-                    currentPosition()?.let { injectNow(it) }
+                if (fixedPlace == null) {
+                    // 1.5s 预测窗口内按注入频率补点；断链桥接/超时保持期间也继续注入最后位置，
+                    // 否则 1Hz 注入模式下一断链地图蓝点就完全停更了
+                    val snap = predictor.snapshot(SystemClock.elapsedRealtime())
+                    val hold = snap?.bridging == true || snap?.stale == true
+                    if (injectIntervalMs < 1000 || hold) {
+                        currentPosition()?.let { injectNow(it) }
+                    }
                 }
                 h.postDelayed(this, injectIntervalMs.toLong().coerceAtLeast(50))
             }
@@ -964,8 +1090,26 @@ class ReceiveService : Service() {
 
     // ---------------------------------------------------------------- 插值注入
 
-    /** 收到新帧：把"上一帧外推到此刻"与真实值的差记成残差，随后 400ms 内衰减掉 */
-    private fun onFrame(f: LocationFrame) {
+    /**
+     * 收到新帧：交给预测引擎做跳变拒绝与残差计算。
+     *
+     * 残差 = 旧帧外推到此刻的位置 - 新帧位置，400ms 内线性衰减到 0；
+     * 跳变帧（移动中偏离预测位置 > 150m）会被拒绝，保持原有轨迹不被拉飞。
+     *
+     * @return true = 帧被接受；false = 判定为跳变帧已忽略
+     */
+    private fun onFrame(f: LocationFrame): Boolean {
+        val now = SystemClock.elapsedRealtime()
+        val result = predictor.onFrame(f.lat, f.lon, f.speed, f.bearing, f.accuracy, now, f.srcAgeMs)
+        if (!result.accepted) {
+            if (now - lastRejectLogAt > 1000) {
+                lastRejectLogAt = now
+                LinkBus.log(
+                    "检测到跳变帧（偏离预测位置 ${"%.0f".format(result.jumpMeters)} 米），已忽略并保持原轨迹"
+                )
+            }
+            return false
+        }
         // 轨迹记录：开关打开时自动开始，逐帧落盘，便于离线复现
         if (Prefs.loadTrackEnabled(this)) {
             if (!TrackRecorder.isRecording) {
@@ -973,72 +1117,22 @@ class ReceiveService : Service() {
             }
             TrackRecorder.appendFrame(f)
         }
-
-        val now = SystemClock.elapsedRealtime()
-        val prev = lastFrame
-        val prevAt = lastFrameElapsed
-
-        if (prev != null && prevAt > 0 && injectIntervalMs < 1000) {
-            val predicted = extrapolate(prev, now - prevAt)
-            val jump = Geo.distanceMeters(predicted.lat, predicted.lon, f.lat, f.lon)
-            // 只有真做了外推才计算残差：extrapolate 在速度过低或 dt<=0 时直接返回 f 本身，
-            // 此时 predicted 就是 prev（同一引用），若仍按上一帧当预测值算残差，
-            // 新帧注入后 10Hz 注入循环会先把它拉回上一帧再慢慢滑回来，低速时看起来像在原地抖动。
-            if (predicted !== prev && jump < 100.0) {
-                offsetLat = predicted.lat - f.lat
-                offsetLon = predicted.lon - f.lon
-                offsetSetAt = now
-            } else {
-                offsetLat = 0.0
-                offsetLon = 0.0
-            }
-        } else {
-            offsetLat = 0.0
-            offsetLon = 0.0
-        }
-
         lastFrame = f
         lastFrameElapsed = now
+        return true
     }
 
-    /** 当前应该注入的位置：基准帧按 speed/bearing 外推，再叠加正在衰减的残差 */
+    /** 当前应该注入的位置：由预测引擎给出有界外推 / 断链保持 / 残差平滑后的结果 */
     private fun currentPosition(): LocationFrame? {
         val base = lastFrame ?: return null
         val now = SystemClock.elapsedRealtime()
-        val p = extrapolate(base, now - lastFrameElapsed)
-
-        if (offsetLat == 0.0 && offsetLon == 0.0) return p
-
-        val k = ((now - offsetSetAt) / 400.0).coerceIn(0.0, 1.0)
-        val decay = 1.0 - k
-        if (decay <= 0.0) {
-            offsetLat = 0.0
-            offsetLon = 0.0
-            return p
-        }
-        return p.copy(
-            lat = p.lat + offsetLat * decay,
-            lon = p.lon + offsetLon * decay
-        )
-    }
-
-    /**
-     * 沿 speed/bearing 直线外推。
-     *
-     * 最多外推 1.5 秒：断流时如果一直沿最后方向推，120km/h 的车 3 秒就飘出去 100 米，
-     * 地图上会看到蓝点直接飞出道路。宁可停住也不要瞎跑。
-     */
-    private fun extrapolate(f: LocationFrame, dtMs: Long): LocationFrame {
-        val dt = (dtMs / 1000.0).coerceIn(0.0, 1.5)
-        if (f.speed < 0.5f || dt <= 0.0) return f
-        val d = f.speed * dt
-        val rad = Math.toRadians(f.bearing.toDouble())
-        val dLat = d * Math.cos(rad) / 111_320.0
-        val dLon = d * Math.sin(rad) / (111_320.0 * Math.cos(Math.toRadians(f.lat)))
-        return f.copy(
-            lat = f.lat + dLat,
-            lon = f.lon + dLon,
-            srcAgeMs = f.srcAgeMs + dtMs
+        val snap = predictor.snapshot(now) ?: return base
+        return base.copy(
+            lat = snap.lat,
+            lon = snap.lon,
+            speed = snap.speed,
+            bearing = snap.bearing,
+            srcAgeMs = snap.srcAgeMs
         )
     }
 
@@ -1067,7 +1161,7 @@ class ReceiveService : Service() {
                     lastRebuildAt = now
                     LinkBus.log("模拟位置被系统回收，正在尝试重建 provider")
                     try {
-                        engine.prepare()
+                        engine.prepare(InjectionProfiles.load(this))
                         // 重建后允许同一条失败信息再次记录，便于后续排查
                         lastError = ""
                         loggedFirstInject = false
@@ -1144,8 +1238,9 @@ class ReceiveService : Service() {
         loggedFirstInject = false
         failStreak = 0
         lastRebuildAt = 0L
-        offsetLat = 0.0
-        offsetLon = 0.0
+        predictor.reset()
+        bridgeState = 0
+        lastRejectLogAt = 0L
         if (TrackRecorder.isRecording) {
             LinkBus.log("轨迹已保存：${TrackRecorder.currentFile?.name ?: ""}")
             TrackRecorder.stop()
@@ -1157,7 +1252,8 @@ class ReceiveService : Service() {
                 it.copy(
                     fixedName = "", fixedOverride = false,
                     verifyAvailable = false, verifyMock = false,
-                    verifyDeltaM = -1.0, verifyProvider = ""
+                    verifyDeltaM = -1.0, verifyProvider = "",
+                    bridging = false
                 )
             }
         } else {
@@ -1165,7 +1261,8 @@ class ReceiveService : Service() {
                 it.copy(
                     running = false, role = Role.NONE, peer = "", online = false,
                     rateHz = 0f, lossPercent = 0f, lat = 0.0, lon = 0.0, fixCount = 0,
-                    verifyAvailable = false, verifyDeltaM = -1.0, verifyProvider = ""
+                    verifyAvailable = false, verifyDeltaM = -1.0, verifyProvider = "",
+                    bridging = false, rejectedFrames = 0L, injectProfile = ""
                 )
             }
             LinkBus.log("接收端已停止，模拟位置已撤销")
@@ -1368,6 +1465,7 @@ class ReceiveService : Service() {
                     // WHO 里声明的是发送端的 UDP 端口；没有就退回报文源端口
                     senderPort = o.optInt("port", fromPort).takeIf { it in 1024..65535 } ?: fromPort
                     senderKnowsMe = true
+                    from.hostAddress?.let { rememberSender(it) }
                 }
                 if (!warnedWho) {
                     warnedWho = true
@@ -1391,6 +1489,7 @@ class ReceiveService : Service() {
                     senderPort = o.optInt("port", fromPort).takeIf { it in 1024..65535 } ?: fromPort
                     senderKnowsMe = true
                     lastPeerAddr = from.hostAddress ?: lastPeerAddr
+                    from.hostAddress?.let { rememberSender(it) }
                 }
                 if (findCount > 0 || !warnedWho) {
                     warnedWho = true
@@ -1416,7 +1515,7 @@ class ReceiveService : Service() {
                     null
                 }
                 val frame = parsed ?: return
-                onFrame(frame)
+                val accepted = onFrame(frame)
 
                 val seq = o.optLong("seq", 0L)
                 if (expectedSeq >= 0 && seq > expectedSeq + 1) {
@@ -1424,18 +1523,32 @@ class ReceiveService : Service() {
                 }
                 expectedSeq = seq
 
-                received++
-                windowCount++
                 val nowLoc = System.currentTimeMillis()
                 lastPeerAt = nowLoc
                 lastLocAt = nowLoc
                 warnedLocStall = false
                 if (from != null) {
-                    lastPeerAddr = from.hostAddress ?: ""
+                    val host = from.hostAddress ?: ""
+                    lastPeerAddr = host
                     senderAddr = from
                     senderPort = fromPort
                     senderKnowsMe = true
+                    // 记住最近成功发送数据的发送端，下次启动接收时自动重连
+                    if (host.isNotBlank()) rememberSender(host)
                 }
+                if (!accepted) {
+                    // 跳变帧：不计帧、不注入、不刷坐标，但仍回执让发送端知道包已到达
+                    respond(JSONObject().apply {
+                        put("v", Protocol.VERSION)
+                        put("t", Protocol.T_ACK)
+                        put("sid", sid)
+                        put("port", listenPort)
+                        put("echo", o.optLong("tms", 0L))
+                    })
+                    return
+                }
+                received++
+                windowCount++
                 if (received == 1L) {
                     LinkBus.log("收到第一帧定位：${from?.hostAddress ?: "蓝牙"}（seq=$seq）")
                 }
@@ -1455,7 +1568,8 @@ class ReceiveService : Service() {
                         bearing = frame.bearing,
                         fixAgeMs = frame.srcAgeMs,
                         fixCount = received,
-                        rxCount = whoCount + received
+                        rxCount = whoCount + received,
+                        bridging = false
                     )
                 }
                 // 通知栏 1Hz 刷新太费电，5 秒更新一次就够
@@ -1490,6 +1604,15 @@ class ReceiveService : Service() {
                 }
                 LinkBus.emitSatellites(list, from?.hostAddress ?: "蓝牙")
             }
+        }
+    }
+
+    /** 记录最近一次握手的发送端 IP，供下次启动自动重连；只在变化时落盘 */
+    private fun rememberSender(host: String) {
+        if (host.isBlank()) return
+        if (host != Prefs.loadLastSender(this)) {
+            Prefs.saveLastSender(this, host)
+            LinkBus.log("已记住发送端地址：$host（下次接收自动重连）")
         }
     }
 

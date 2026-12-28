@@ -35,11 +35,14 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
 import top.wxip.gpslink.core.*
+import top.wxip.gpslink.mock.InjectionProfile
+import top.wxip.gpslink.mock.InjectionProfiles
 import top.wxip.gpslink.mock.MockLocationEngine
 import top.wxip.gpslink.mock.ShizukuHelper
 import top.wxip.gpslink.service.ReceiveService
@@ -84,10 +87,21 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             if (resumed) satMonitor.start()
             val bluetoothGranted = !useBt || Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
                 ContextCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
-            if (bluetoothGranted) pendingAction?.invoke() else toast("蓝牙连接需要附近设备权限")
-        } else toast("需要定位权限才能运行")
-        pendingAction = null
-        publishChecks()
+            val action = pendingAction
+            pendingAction = null
+            if (bluetoothGranted) action?.invoke() else toast("蓝牙连接需要附近设备权限")
+            publishChecks()
+        } else {
+            // 未授权不能让界面卡住或崩溃：只提示并显示引导条，用户仍可浏览所有页面
+            pendingAction = null
+            if (locationPermanentlyDenied()) {
+                toast("定位权限已被系统禁止弹窗，请在应用设置中开启")
+            } else {
+                toast("未授予定位权限：可正常浏览界面，但无法共享或接收定位")
+            }
+            publishChecks()
+            renderPermissionBanner()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -103,6 +117,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         applyOrientation(Prefs.loadOrientation(this))
         uiRole = savedInstanceState?.getString(KEY_ROLE) ?: uiRole
         bindUi()
+        buildProfileList()
         findViewById<RadioGroup>(R.id.role).check(
             if (uiRole == "receiver") R.id.role_receive else R.id.role_send
         )
@@ -120,6 +135,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         ShizukuHelper.startObserving { uiHandler.post { refreshShizukuUi() } }
         // 旋转会重建 Activity，页签要回到用户原来那一页
         showPage(savedInstanceState?.getString(KEY_PAGE) ?: uiPage)
+        // 首次打开主动申请定位权限；拒绝了也能正常浏览界面，只显示引导条
+        maybeRequestLocationOnFirstLaunch()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -143,6 +160,17 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
     /** 本机自测（发→127.0.0.1→本机接收端）是否由这个按钮拉起 */
     private var localLoopRunning = false
+
+    /** 诊断报告缓存：复制 / 分享时直接复用最近一次体检结果 */
+    private var lastDiagReport: DeviceDiagnostics.Report? = null
+    private var lastDiagText = ""
+    private var diagRunning = false
+
+    /** 注入档案列表上次渲染的状态指纹，避免 10Hz 状态流里重复刷控件 */
+    private var profileSig = ""
+
+    /** 上次发送端文案指纹，避免状态流里反复 setText */
+    private var lastSenderShown = ""
 
     /** 界面事件入口：按钮、开关、扫码回调都落到这里，直接在主线程执行业务动作 */
     private fun act(action: String, data: JSONObject = JSONObject()) {
@@ -198,6 +226,27 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 "skip-version" -> skipVersion(data.optString("tag"))
                 "fetch-log" -> fetchUpdateLog()
                 "open-url" -> openExternalUrl(data.optString("url"))
+                // 自动重连上次发送端
+                "auto-reconnect" -> {
+                    val on = data.optBoolean("enabled")
+                    Prefs.saveAutoReconnect(this, on)
+                    LinkBus.log(if (on) "已开启自动重连上次发送端" else "已关闭自动重连上次发送端")
+                    lastSenderShown = ""
+                    renderAutoReconnect(true)
+                    publishConfig()
+                }
+                "clear-last-sender" -> {
+                    Prefs.saveLastSender(this, "")
+                    LinkBus.log("已清除上次发送端记录")
+                    lastSenderShown = ""
+                    renderAutoReconnect(true)
+                }
+                // 注入档案
+                "profile" -> selectProfile(data.optString("key", "auto"))
+                // 设备体检
+                "diag-run" -> runDiagnostics()
+                "diag-copy" -> if (lastDiagText.isBlank()) toast("请先点击「开始体检」") else copyText(lastDiagText)
+                "diag-share" -> shareDiagReport()
             }
         } catch (e: Exception) {
             toast("操作未完成：${e.message}")
@@ -297,6 +346,23 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<Button>(R.id.btn_home).setOnClickListener {
             act("open-url", JSONObject().put("url", "https://www.iqiq.cn"))
         }
+
+        // 连接页 · 权限引导条与「开始前检查」步骤
+        findViewById<Button>(R.id.perm_banner_btn)?.setOnClickListener { onPermissionBannerClick() }
+        findViewById<Button>(R.id.step_perm_btn)?.setOnClickListener { onPermissionBannerClick() }
+        findViewById<Button>(R.id.step_mock_btn)?.setOnClickListener { act("mock") }
+        findViewById<Button>(R.id.step_keep_btn)?.setOnClickListener { showPage("access") }
+
+        // 设置页 · 自动重连 / 注入档案 / 设备诊断
+        findViewById<SwitchCompat>(R.id.auto_reconnect)?.setOnCheckedChangeListener { _, on ->
+            if (!uiBinding) act("auto-reconnect", JSONObject().put("enabled", on))
+        }
+        findViewById<Button>(R.id.btn_clear_last_sender)?.setOnClickListener { act("clear-last-sender") }
+        findViewById<Button>(R.id.btn_diag_run)?.setOnClickListener { act("diag-run") }
+        findViewById<Button>(R.id.btn_diag_copy)?.setOnClickListener { act("diag-copy") }
+        findViewById<Button>(R.id.btn_diag_share)?.setOnClickListener { act("diag-share") }
+        // 诊断报告可能很长（超过 maxHeight），必须挂滚动方法才能上下翻看
+        findViewById<TextView>(R.id.diag_detail)?.movementMethod = ScrollingMovementMethod.getInstance()
     }
 
     private fun showPage(key: String) {
@@ -336,14 +402,14 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         val receive = role == "RECEIVER" || uiRole == "receiver"
         findViewById<Button>(R.id.start).apply {
             if (running) {
-                setBackgroundResource(R.drawable.bg_btn_running)
-                setTextColor(ContextCompat.getColor(context, R.color.text_on_brand))
+                setBackgroundResource(R.drawable.bg_hero_btn_running)
+                setTextColor(ContextCompat.getColor(context, R.color.hero_text))
                 text = if (receive) "接收中" else "共享中"
                 isEnabled = true
                 setOnClickListener { act("stop") }
             } else {
-                setBackgroundResource(R.drawable.bg_btn_primary)
-                setTextColor(ContextCompat.getColor(context, R.color.text_on_brand))
+                setBackgroundResource(R.drawable.bg_hero_btn)
+                setTextColor(ContextCompat.getColor(context, R.color.hero_text_dark))
                 text = if (receive) "开始接收" else "开始共享"
                 isEnabled = true
                 setOnClickListener {
@@ -424,7 +490,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<TextView>(R.id.action_title).text =
             if (receive) "接收另一台手机的定位" else "共享此设备的位置"
         findViewById<TextView>(R.id.action_hint).text = if (receive)
-            "需先把本机设为模拟位置应用，详见授权页。"
+            "需先把本机设为模拟位置应用，详见「开始前检查」。"
         else
             "两台设备连接同一 Wi-Fi 或热点，并使用相同房间码。"
         // 运行中由 renderRunState 接管文案与配色，这里不要去覆盖
@@ -435,6 +501,388 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<TextView>(R.id.link_peer).text =
             if (receive) "另一台手机" else "另一台设备"
         applyModeUi(currentLink())
+        renderStepCard()
+        renderHeroSteps()
+    }
+
+    // ---------------------------------------------------------------- 权限引导
+    /**
+     * 首次打开主动申请定位权限。
+     *
+     * 只主动弹一次（Prefs 记标记）：用户拒绝后不再每次冷启动都弹窗打断，
+     * 改为由首页的权限引导条 + 待办步骤按需再次申请。Android 6.0 以下定位权限
+     * 是安装时授予，不会走到这里。
+     */
+    private fun maybeRequestLocationOnFirstLaunch() {
+        renderPermissionBanner()
+        if (hasLocationPermission()) {
+            Prefs.setLocationAsked(this, true)
+            return
+        }
+        if (Prefs.wasLocationAsked(this)) return
+        Prefs.setLocationAsked(this, true)
+        // 等首帧绘制完再弹系统授权框，避免冷启动时和窗口创建抢时序
+        window.decorView.post {
+            if (isFinishing || isDestroyed) return@post
+            if (!hasLocationPermission()) {
+                pendingAction = null
+                permLauncher.launch(
+                    arrayOf(
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    )
+                )
+            }
+        }
+    }
+
+    /** 用户点了「不再询问 / 禁止」：系统不会再弹框，只能引导去应用设置里手动开启 */
+    private fun locationPermanentlyDenied(): Boolean =
+        !hasLocationPermission() && Prefs.wasLocationAsked(this) &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            !ActivityCompat.shouldShowRequestPermissionRationale(
+                this, Manifest.permission.ACCESS_FINE_LOCATION
+            )
+
+    private fun onPermissionBannerClick() {
+        if (hasLocationPermission()) {
+            publishChecks()
+            return
+        }
+        if (locationPermanentlyDenied()) {
+            toast("请在应用设置 → 权限 → 位置信息里选择「允许」")
+            openAppSettings()
+        } else {
+            withPermission { publishChecks() }
+        }
+    }
+
+    /** 首页权限引导条：未授权时显示，授权后自动消失；不阻塞任何页面渲染 */
+    private fun renderPermissionBanner() {
+        val banner = findViewById<LinearLayout>(R.id.perm_banner) ?: return
+        val ok = hasLocationPermission()
+        banner.visibility = if (ok) View.GONE else View.VISIBLE
+        if (ok) return
+        val permanent = locationPermanentlyDenied()
+        findViewById<TextView>(R.id.perm_banner_text)?.text = if (permanent)
+            "定位权限已被系统禁止弹窗：可浏览界面，但共享和接收都需要它。请点右侧到应用设置里开启。"
+        else
+            "尚未授予定位权限：可先浏览界面，但共享和接收定位都需要它。"
+        findViewById<Button>(R.id.perm_banner_btn)?.text = if (permanent) "去设置" else "授权"
+    }
+
+    /** 「开始前检查」三行待办：定位权限 / 模拟位置授权 / 后台保活（可选） */
+    private fun renderStepCard() {
+        val receiver = uiRole == "receiver"
+        val permOk = hasLocationPermission()
+        val mockOk = engine.isSelectedAsMockApp()
+        renderStep(
+            R.id.step_perm_dot, R.id.step_perm_hint, R.id.step_perm_btn,
+            ok = permOk, optional = false, number = "1",
+            done = "已授权", todo = "去授权",
+            hint = if (permOk) "已获得精确定位权限" else "共享与接收都需要精确定位权限"
+        )
+        renderStep(
+            R.id.step_mock_dot, R.id.step_mock_hint, R.id.step_mock_btn,
+            ok = mockOk, optional = !receiver, number = "2",
+            done = "已授权", todo = "去设置",
+            hint = when {
+                mockOk -> "本应用已是模拟位置信息应用"
+                receiver -> "接收端必需：在开发者选项里选择本应用为模拟位置应用"
+                else -> "仅接收端必需；只做发送端可跳过"
+            }
+        )
+        renderStep(
+            R.id.step_keep_dot, R.id.step_keep_hint, R.id.step_keep_btn,
+            ok = keepAlive, optional = true, number = "3",
+            done = "已开启", todo = "去开启",
+            hint = if (keepAlive) "退到后台时保持运行并显示悬浮窗"
+            else "可选：防止息屏或切后台后被系统清理"
+        )
+    }
+
+    private fun renderStep(
+        dotId: Int, hintId: Int, btnId: Int,
+        ok: Boolean, optional: Boolean, number: String,
+        done: String, todo: String, hint: String
+    ) {
+        val ctx = this
+        findViewById<TextView>(dotId)?.apply {
+            text = if (ok) "✓" else number
+            when {
+                ok -> {
+                    setBackgroundResource(R.drawable.bg_step_dot_ok)
+                    setTextColor(ContextCompat.getColor(ctx, R.color.ok))
+                }
+                optional -> {
+                    setBackgroundResource(R.drawable.bg_step_dot_idle)
+                    setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
+                }
+                else -> {
+                    setBackgroundResource(R.drawable.bg_step_dot)
+                    setTextColor(ContextCompat.getColor(ctx, R.color.brand))
+                }
+            }
+        }
+        findViewById<TextView>(hintId)?.text = hint
+        findViewById<Button>(btnId)?.apply {
+            text = if (ok) done else todo
+            isEnabled = !ok
+            alpha = if (ok) 0.6f else 1f
+        }
+    }
+
+    /** 主状态卡里的进度提示：还差几步 / 已就绪 / 运行中 */
+    private fun renderHeroSteps() {
+        val s = LinkBus.status
+        val missing = ArrayList<String>()
+        if (!hasLocationPermission()) missing.add("定位权限")
+        if (uiRole == "receiver" && !engine.isSelectedAsMockApp()) missing.add("模拟位置授权")
+        val text = when {
+            s.running && s.role == Role.RECEIVER ->
+                if (s.bridging) "断链保持中 · 5 秒内维持最后位置"
+                else "接收通道运行中 · 注入档案：${profileLabel()}"
+            s.running ->
+                "正在采集并广播本机定位 · ${currentLinkLabel()}"
+            missing.isEmpty() -> "已就绪 · 点下方按钮即可开始"
+            else -> "还差 ${missing.size} 步：${missing.joinToString("、")}"
+        }
+        val tv = findViewById<TextView>(R.id.hero_steps) ?: return
+        if (tv.text.toString() != text) tv.text = text
+    }
+
+    private fun currentLinkLabel(): String = when (currentLink()) {
+        "rfcomm" -> "安卓蓝牙"
+        "ble" -> "通用蓝牙 BLE"
+        else -> "局域网 UDP"
+    }
+
+    // ---------------------------------------------------------------- 注入档案
+    private fun profileLabel(): String = InjectionProfile.of(Prefs.loadInjectProfile(this)).label
+
+    /**
+     * 2 列网格动态生成注入档案卡片。
+     *
+     * 用代码生成而不是写死在 XML：横竖屏两套布局只需要一个容器 id，
+     * 后续档案增删也不用同步改两份布局。
+     */
+    private fun buildProfileList() {
+        val host = findViewById<LinearLayout>(R.id.profile_list) ?: return
+        host.removeAllViews()
+        val dp = resources.displayMetrics.density
+        val all = InjectionProfile.values().toList()
+        var row: LinearLayout? = null
+        all.forEachIndexed { index, p ->
+            if (index % 2 == 0) {
+                row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = (8 * dp).toInt() }
+                }
+                host.addView(row)
+            }
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    rightMargin = if (index % 2 == 0) (8 * dp).toInt() else 0
+                }
+                setPadding((12 * dp).toInt(), (11 * dp).toInt(), (12 * dp).toInt(), (11 * dp).toInt())
+                minimumHeight = (104 * dp).toInt()
+                tag = p.key
+                isClickable = true
+                setOnClickListener { act("profile", JSONObject().put("key", p.key)) }
+            }
+            val title = TextView(this).apply {
+                text = p.label
+                textSize = 14f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+            }
+            val desc = TextView(this).apply {
+                text = p.desc
+                textSize = 11f
+                setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                setLineSpacing(2f * dp, 1f)
+                setPadding(0, (4 * dp).toInt(), 0, 0)
+            }
+            card.addView(title)
+            card.addView(desc)
+            row?.addView(card)
+        }
+        // 奇数个档案时补一个占位，避免最后一张卡被拉成整行
+        if (all.size % 2 == 1) {
+            row?.addView(View(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, 1, 1f)
+            })
+        }
+        profileSig = ""
+        syncProfileUi()
+    }
+
+    private fun syncProfileUi() {
+        val host = findViewById<LinearLayout>(R.id.profile_list) ?: return
+        val cur = Prefs.loadInjectProfile(this)
+        val s = LinkBus.status
+        val sig = "$cur|${s.running}|${s.injectProfile}"
+        if (sig != profileSig) {
+            profileSig = sig
+            for (i in 0 until host.childCount) {
+                val row = host.getChildAt(i) as? LinearLayout ?: continue
+                for (j in 0 until row.childCount) {
+                    val card = row.getChildAt(j) as? LinearLayout ?: continue
+                    val key = card.tag as? String ?: continue
+                    val selected = key == cur
+                    card.isSelected = selected
+                    card.setBackgroundResource(
+                        if (selected) R.drawable.bg_option_selected else R.drawable.bg_option_normal
+                    )
+                    for (k in 0 until card.childCount) {
+                        val tv = card.getChildAt(k) as? TextView ?: continue
+                        tv.setTextColor(
+                            ContextCompat.getColor(
+                                this,
+                                when {
+                                    k == 0 && selected -> R.color.brand
+                                    k == 0 -> R.color.text_primary
+                                    else -> R.color.text_secondary
+                                }
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        val stateText = when {
+            s.running && s.role == Role.RECEIVER ->
+                "当前生效：${profileLabel()}" + if (s.injectProfile.isNotBlank()) "（运行中：${s.injectProfile}）" else ""
+            else -> "当前选择：${profileLabel()}（开始接收后生效）"
+        }
+        val stateView = findViewById<TextView>(R.id.profile_state) ?: return
+        if (stateView.text.toString() != stateText) stateView.text = stateText
+    }
+
+    /** 切换注入档案：先落盘，接收运行中则通知服务热重载 provider */
+    private fun selectProfile(key: String) {
+        val p = InjectionProfile.of(key)
+        Prefs.saveInjectProfile(this, p.key)
+        LinkBus.log("注入档案已切换为「${p.label}」")
+        profileSig = ""
+        syncProfileUi()
+        if (LinkBus.status.running && LinkBus.status.role == Role.RECEIVER) {
+            ReceiveService.setProfile(this, p.key)
+            toast("正在切换注入档案：${p.label}")
+        } else {
+            toast("注入档案：${p.label}")
+        }
+    }
+
+    // ---------------------------------------------------------------- 诊断报告
+    /**
+     * 环境体检：静态探测 + （未运行时）模拟位置动态写入自检。
+     *
+     * 动态自检会临时顶替系统 provider 再撤销，所以只在没有接收/发送任务时执行；
+     * 整个过程放在后台线程，避免 Binder 调用卡住主线程。
+     */
+    private fun runDiagnostics() {
+        if (diagRunning) return
+        diagRunning = true
+        findViewById<Button>(R.id.btn_diag_run)?.isEnabled = false
+        findViewById<Button>(R.id.btn_diag_copy)?.isEnabled = false
+        findViewById<Button>(R.id.btn_diag_share)?.isEnabled = false
+        findViewById<TextView>(R.id.diag_summary)?.text = "正在体检，请稍候…"
+        findViewById<TextView>(R.id.diag_detail)?.visibility = View.GONE
+        val app = applicationContext
+        val statusSnapshot = LinkBus.status
+        thread {
+            var merged: DeviceDiagnostics.Report? = null
+            var text: String
+            try {
+                val base = DeviceDiagnostics.inspect(app)
+                val running = statusSnapshot.running || LinkBus.status.running
+                val slot = if (!running) {
+                    DeviceDiagnostics.slotTest(app, InjectionProfiles.load(app))
+                } else {
+                    emptyList()
+                }
+                val extra = if (running) {
+                    "接收/发送运行中，已跳过动态写入自检（停止任务后可重试）"
+                } else {
+                    slot.joinToString("\n") { DeviceDiagnostics.lineOf(it) }
+                }
+                val items = base.items + slot
+                val ok = items.count { it.status == DeviceDiagnostics.Status.OK }
+                val warn = items.count { it.status == DeviceDiagnostics.Status.WARN }
+                val bad = items.count { it.status == DeviceDiagnostics.Status.BAD }
+                merged = base.copy(
+                    items = items,
+                    okCount = ok,
+                    warnCount = warn,
+                    badCount = bad,
+                    summary = when {
+                        bad > 0 -> "发现 $bad 项异常、$warn 项需注意"
+                        warn > 0 -> "$warn 项需注意，其余 $ok 项就绪"
+                        else -> "全部 $ok 项检查通过"
+                    }
+                )
+                text = DeviceDiagnostics.format(app, merged, LinkBus.status, extra)
+            } catch (t: Throwable) {
+                text = "体检失败：${t.message ?: t.javaClass.simpleName}"
+            }
+            uiHandler.post {
+                diagRunning = false
+                if (isFinishing || isDestroyed) return@post
+                lastDiagReport = merged
+                lastDiagText = text
+                findViewById<Button>(R.id.btn_diag_run)?.isEnabled = true
+                findViewById<Button>(R.id.btn_diag_copy)?.isEnabled = text.isNotBlank()
+                findViewById<Button>(R.id.btn_diag_share)?.isEnabled = text.isNotBlank()
+                findViewById<TextView>(R.id.diag_summary)?.text = merged?.summary ?: text
+                findViewById<TextView>(R.id.diag_detail)?.apply {
+                    visibility = View.VISIBLE
+                    this.text = text
+                }
+            }
+        }
+    }
+
+    private fun shareDiagReport() {
+        if (lastDiagText.isBlank()) return toast("请先点击「开始体检」")
+        val file = DeviceDiagnostics.export(this, lastDiagText)
+        if (file == null) {
+            copyText(lastDiagText)
+            return toast("导出失败，已把报告复制到剪贴板")
+        }
+        try {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                putExtra(Intent.EXTRA_SUBJECT, "GNSS Link 设备诊断报告")
+                putExtra(Intent.EXTRA_TEXT, lastDiagText.take(3000))
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(Intent.createChooser(intent, "分享诊断报告"))
+        } catch (t: Throwable) {
+            copyText(lastDiagText)
+            toast("分享失败，已把报告复制到剪贴板")
+        }
+    }
+
+    /** 设置页「上次发送端」文案：只在内容变化时更新，避免 10Hz 状态流里反复写控件 */
+    private fun renderAutoReconnect(force: Boolean = false) {
+        val last = Prefs.loadLastSender(this)
+        val on = Prefs.loadAutoReconnect(this)
+        val shown = "$last|$on"
+        if (!force && shown == lastSenderShown) return
+        lastSenderShown = shown
+        findViewById<TextView>(R.id.last_sender)?.text = when {
+            last.isBlank() -> "上次发送端：暂无记录"
+            on -> "上次发送端：$last（启动接收时优先直连）"
+            else -> "上次发送端：$last（自动重连已关闭）"
+        }
+        findViewById<Button>(R.id.btn_clear_last_sender)?.isEnabled = last.isNotBlank()
     }
 
     /** 链路三态：udp / rfcomm / ble。只有 RFCOMM 需要选对端设备 */
@@ -705,6 +1153,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 setSwitch(R.id.autostart, d.optBoolean("autoStart"))
                 setSwitch(R.id.track_toggle, d.optBoolean("trackEnabled"))
                 setSwitch(R.id.nmea, d.optBoolean("nmeaEnabled"))
+                setSwitch(R.id.auto_reconnect, d.optBoolean("autoReconnect", true))
+                lastSenderShown = ""
+                renderAutoReconnect(true)
+                syncProfileUi()
                 findViewById<RadioGroup>(R.id.orientation)
                     .check(orientationIdOf(d.optString("orientation", "auto")))
                 findViewById<RadioGroup>(R.id.theme)
@@ -749,6 +1201,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                     alive -> "退到后台时角落会出现可拖动的小标签，点一下回到应用。"
                     else -> "开启后可在后台保持运行，前台使用时不会出现悬浮窗。"
                 }
+                // 授权变化会连带影响首页引导条与待办步骤
+                renderPermissionBanner()
+                renderStepCard()
+                renderHeroSteps()
             }
             "access" -> {
                 if (d == null) return
@@ -771,6 +1227,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 val running = d.optBoolean("running")
                 // 固定点注入期间接收被暂停，徽标单独给一个状态，避免显示成"等待"
                 val paused = d.optString("fixedName").isNotBlank() && d.optBoolean("fixedOverride")
+                val bridging = d.optBoolean("bridging")
+                val waiting = d.optString("role") == "RECEIVER" && !d.optBoolean("online") && !paused
                 syncPresetState()
                 renderRunState(running, d.optString("role"))
                 findViewById<Button>(R.id.stop).isEnabled = running
@@ -778,7 +1236,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                     text = when {
                         !running -> "未运行"
                         paused -> "注入中 · 接收暂停"
-                        d.optString("role") == "RECEIVER" && !d.optBoolean("online") -> "等待"
+                        bridging -> "断链保持"
+                        waiting -> "等待"
                         else -> "运行中"
                     }
                     setTextColor(
@@ -787,7 +1246,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                             when {
                                 !running -> R.color.text_secondary
                                 paused -> R.color.brand
-                                d.optString("role") == "RECEIVER" && !d.optBoolean("online") -> R.color.warn
+                                bridging || waiting -> R.color.warn
                                 else -> R.color.ok
                             }
                         )
@@ -796,7 +1255,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                         when {
                             !running -> R.drawable.bg_tag_idle
                             paused -> R.drawable.bg_tag
-                            d.optString("role") == "RECEIVER" && !d.optBoolean("online") -> R.drawable.bg_tag_warn
+                            bridging || waiting -> R.drawable.bg_tag_warn
                             else -> R.drawable.bg_tag_ok
                         }
                     )
@@ -821,6 +1280,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                     "监听中：" + d.optString("localIp") + ":" + nmeaPort
                 else
                     "开始共享后显示连接地址"
+                renderHeroSteps()
+                renderAutoReconnect()
+                syncProfileUi()
             }
             "satellites" -> {
                 findViewById<TextView>(R.id.sat_sub).text =
@@ -951,6 +1413,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             .put("nmeaPort", Prefs.loadNmeaPort(this))
             .put("orientation", Prefs.loadOrientation(this))
             .put("theme", Prefs.loadTheme(this))
+            .put("autoReconnect", Prefs.loadAutoReconnect(this))
+            .put("lastSender", Prefs.loadLastSender(this))
+            .put("injectProfile", Prefs.loadInjectProfile(this))
             .put("package", packageName)
             .put("keepAlive", keepAlive)
             // 排查车机问题时最需要的一行：报出系统版本，便于区分不同 ROM 的差异
@@ -1153,6 +1618,12 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     }
 
     private fun start(role: String) {
+        // 双重保险：未授权定位时直接给引导，不拉起服务（服务内部也有同样的保护）
+        if (!hasLocationPermission()) {
+            renderPermissionBanner()
+            toast("需要定位权限才能开始，请先授权")
+            return
+        }
         val cfg = Prefs.loadSend(this)
         // 记住角色，供开机自启使用
         Prefs.saveLastRole(this, if (role == "receiver") Role.RECEIVER.name else Role.SENDER.name)
@@ -1189,6 +1660,11 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     private fun startLocalLoop() {
         if (localLoopRunning) {
             toast("正在本机自测中")
+            return
+        }
+        if (!hasLocationPermission()) {
+            renderPermissionBanner()
+            toast("本机自测需要定位权限，请先授权")
             return
         }
         // 与接收端一致：注入位置需要本机是模拟位置应用
@@ -1515,6 +1991,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         val page = uiPage
         setContentView(R.layout.activity_main)
         bindUi()
+        buildProfileList()
         ready = true
         uiBinding = true
         findViewById<RadioGroup>(R.id.role)?.check(
@@ -1530,6 +2007,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         publishSatellites()
         refreshRoleUi()
         emitLog()
+        lastSenderShown = ""
+        renderAutoReconnect(true)
+        renderPermissionBanner()
+        renderStepCard()
         showPage(page)
     }
 
@@ -1597,6 +2078,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             .put("probing", rateProbe.isRunning)
             .put("nmeaPort", status.nmeaPort)
             .put("nmeaClients", status.nmeaClients)
+            .put("bridging", status.bridging)
+            .put("rejectedFrames", status.rejectedFrames)
+            .put("injectProfile", status.injectProfile)
         emit("status", json)
     }
 
@@ -1919,6 +2403,11 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         }
         if (needed.isEmpty()) {
             action()
+        } else if (needed.contains(Manifest.permission.ACCESS_FINE_LOCATION) && locationPermanentlyDenied()) {
+            // 系统不会再弹授权框，直接带去设置页，避免点了没反应
+            toast("定位权限已被禁止弹窗，请在应用设置中开启")
+            publishChecks()
+            openAppSettings()
         } else {
             pendingAction = action
             permLauncher.launch(needed.toTypedArray())

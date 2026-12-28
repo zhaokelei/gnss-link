@@ -164,4 +164,207 @@
         <item name="android:textStyle">bold</item>
         <item name="android:gravity">end</item>
     </style>
+
+    <!-- ==================== 主状态卡（深墨蓝渐变） ==================== -->
+
+    <style name="GnssHeroCard">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/bg_hero</item>
+        <item name="android:padding">@dimen/card_pad</item>
+        <item name="android:layout_marginBottom">@dimen/card_gap</item>
+        <item name="android:orientation">vertical</item>
+    </style>
+
+    <style name="GnssHeroOverline">
+        <item name="android:textColor">@color/hero_text_muted</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:singleLine">true</item>
+    </style>
+
+    <!-- 角色分段放进深色主卡：未选中透明、选中白色胶囊 + 深墨字 -->
+    <style name="GnssHeroSeg">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:button">@null</item>
+        <item name="android:background">@drawable/bg_hero_seg_item</item>
+        <item name="android:textColor">@color/seg_hero_text</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:paddingLeft">6dp</item>
+        <item name="android:paddingRight">6dp</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:clickable">true</item>
+        <item name="android:focusable">true</item>
+    </style>
+
+    <style name="GnssHeroTitle">
+        <item name="android:textColor">@color/hero_text</item>
+        <item name="android:textSize">23sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:lineSpacingExtra">3dp</item>
+    </style>
+
+    <style name="GnssHeroHint">
+        <item name="android:textColor">@color/hero_text_muted</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:lineSpacingExtra">3dp</item>
+        <item name="android:layout_marginTop">8dp</item>
+    </style>
+
+    <style name="GnssHeroSteps">
+        <item name="android:textColor">@color/hero_text_muted</item>
+        <item name="android:textSize">@dimen/caption_text</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+        <item name="android:layout_marginTop">10dp</item>
+    </style>
+
+    <style name="GnssHeroBtnPrimary" parent="GnssBtn">
+        <item name="android:background">@drawable/bg_hero_btn</item>
+        <item name="android:textColor">@color/hero_text_dark</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="GnssHeroBtnRunning" parent="GnssBtn">
+        <item name="android:background">@drawable/bg_hero_btn_running</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textSize">15sp</item>
+    </style>
+
+    <style name="GnssHeroBtnGhost" parent="GnssBtn">
+        <item name="android:background">@drawable/bg_hero_ghost</item>
+        <item name="android:textColor">@color/hero_text</item>
+    </style>
+
+    <style name="GnssChip">
+        <item name="android:background">@drawable/bg_hero_chip</item>
+        <item name="android:paddingLeft">10dp</item>
+        <item name="android:paddingTop">4dp</item>
+        <item name="android:paddingRight">10dp</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:textSize">@dimen/caption_text</item>
+        <item name="android:textColor">@color/hero_text</item>
+    </style>
+
+    <!-- ==================== 首页步骤 / 引导 ==================== -->
+
+    <style name="GnssWarnBanner">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/bg_banner_warn</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingLeft">14dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingRight">10dp</item>
+        <item name="android:paddingBottom">12dp</item>
+        <item name="android:layout_marginBottom">@dimen/card_gap</item>
+    </style>
+
+    <style name="GnssStepRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:orientation">horizontal</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:layout_marginTop">14dp</item>
+    </style>
+
+    <style name="GnssStepDot">
+        <item name="android:layout_width">28dp</item>
+        <item name="android:layout_height">28dp</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:textColor">@color/brand</item>
+        <item name="android:background">@drawable/bg_step_dot</item>
+    </style>
+
+    <style name="GnssStepTitle">
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:singleLine">true</item>
+    </style>
+
+    <style name="GnssStepHint">
+        <item name="android:textColor">@color/text_tertiary</item>
+        <item name="android:textSize">@dimen/caption_text</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+        <item name="android:layout_marginTop">2dp</item>
+    </style>
+
+    <style name="GnssStepBtn">
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">36dp</item>
+        <item name="android:minHeight">36dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:background">@drawable/bg_step_btn</item>
+        <item name="android:textColor">@color/step_btn_text</item>
+        <item name="android:textSize">@dimen/caption_text</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:gravity">center</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:singleLine">true</item>
+    </style>
+
+    <!-- 扫码入口：一整行白色卡片按钮，和主卡形成主次层次 -->
+    <style name="GnssScanRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">@dimen/touch_min</item>
+        <item name="android:background">@drawable/bg_card</item>
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:gravity">start|center_vertical</item>
+        <item name="android:paddingLeft">18dp</item>
+        <item name="android:paddingRight">18dp</item>
+        <item name="android:layout_marginBottom">@dimen/card_gap</item>
+        <item name="android:singleLine">true</item>
+    </style>
+
+    <!-- ==================== 实时状态信息瓦片 ==================== -->
+
+    <style name="GnssTile">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:background">@drawable/bg_tile</item>
+        <item name="android:orientation">vertical</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingTop">10dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:paddingBottom">10dp</item>
+    </style>
+
+    <style name="GnssTileKey">
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textSize">@dimen/caption_text</item>
+        <item name="android:singleLine">true</item>
+    </style>
+
+    <style name="GnssTileValue">
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:singleLine">true</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:layout_marginTop">3dp</item>
+    </style>
+
+    <!-- 诊断报告正文：等宽、可滚动 -->
+    <style name="GnssDiagDetail">
+        <item name="android:fontFamily">monospace</item>
+        <item name="android:textColor">@color/log_text</item>
+        <item name="android:textSize">@dimen/caption_text</item>
+        <item name="android:background">@drawable/bg_field</item>
+        <item name="android:padding">12dp</item>
+        <item name="android:maxHeight">220dp</item>
+        <item name="android:scrollbars">vertical</item>
+        <item name="android:lineSpacingExtra">2dp</item>
+    </style>
 </resources>

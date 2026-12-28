@@ -23,6 +23,54 @@ object Prefs {
     private const val K_THEME = "theme"
     private const val K_KEEP_ALIVE = "keep_alive"
     private const val K_LINK = "link_kind"
+    private const val K_INJECT_PROFILE = "inject_profile"
+    private const val K_AUTO_RECONNECT = "auto_reconnect"
+    private const val K_LAST_SENDER = "last_sender"
+    private const val K_ASKED_LOCATION = "asked_location"
+
+    /** 注入档案：auto / gps_only / standard / no_gnss / fused */
+    fun saveInjectProfile(ctx: Context, key: String) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString(K_INJECT_PROFILE, key)
+            .apply()
+    }
+
+    fun loadInjectProfile(ctx: Context): String =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getString(K_INJECT_PROFILE, "auto") ?: "auto"
+
+    /** 接收端启动时自动连接上一次的发送端 */
+    fun saveAutoReconnect(ctx: Context, enabled: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putBoolean(K_AUTO_RECONNECT, enabled)
+            .apply()
+    }
+
+    fun loadAutoReconnect(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getBoolean(K_AUTO_RECONNECT, true)
+
+    /** 上一次成功握手过的发送端 IP，auto_reconnect 打开时优先单播给它 */
+    fun saveLastSender(ctx: Context, host: String) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString(K_LAST_SENDER, host)
+            .apply()
+    }
+
+    fun loadLastSender(ctx: Context): String =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getString(K_LAST_SENDER, "") ?: ""
+
+    /** 是否已经在首次启动时主动申请过定位权限（避免每次进应用都弹） */
+    fun setLocationAsked(ctx: Context, asked: Boolean = true) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putBoolean(K_ASKED_LOCATION, asked)
+            .apply()
+    }
+
+    fun wasLocationAsked(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getBoolean(K_ASKED_LOCATION, false)
 
     /** NMEA over TCP 输出 */
     fun saveNmea(ctx: Context, enabled: Boolean, port: Int) {

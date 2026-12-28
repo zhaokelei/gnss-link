@@ -34,18 +34,10 @@ class MockLocationEngine(private val context: Context) {
         private const val PROVIDER_FUSED = "fused"
 
         /**
-         * 顶替 gps / network / fused 三个入口。
-         *
-         * addTestProvider 会「替换同名真实 provider」，所以注册同名的 gps 之后，
-         * 系统不再把本机 GPS 芯片的定位结果发给任何应用 —— 这是让有 GPS 的手机
-         * 放弃自己的定位、只听注入值的关键。fused 是 Android 12+ 的融合入口，
-         * 部分地图 App 直接读它，一并顶掉才不会漏。
+         * 系统里可能被我们注册过的全部 provider。
+         * 具体顶替哪些由 [InjectionProfile] 决定（见 [InjectionProfiles.providersFor]）。
          */
-        private val PROVIDERS = buildList {
-            add(LocationManager.GPS_PROVIDER)
-            add(LocationManager.NETWORK_PROVIDER)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(PROVIDER_FUSED)
-        }
+        private val ALL_PROVIDERS = InjectionProfiles.allProviders()
 
         /**
          * 当前是否由我们把系统切成了「仅 GPS」（location_mode=1）。
@@ -62,6 +54,20 @@ class MockLocationEngine(private val context: Context) {
 
     /** 注入线程会遍历它，主线程会 prepare/release 改写它，用写时复制避免并发修改异常 */
     private val active = java.util.concurrent.CopyOnWriteArrayList<String>()
+
+    /** 当前生效的注入档案；下次 prepare 时按它决定 provider 列表 */
+    @Volatile
+    var profile: InjectionProfile = InjectionProfile.AUTO
+        private set
+
+    /** 实际成功挂上的档案（可能与请求的不同：例如非 AUTO 失败后回退到 AUTO） */
+    @Volatile
+    var effectiveProfile: InjectionProfile = InjectionProfile.AUTO
+        private set
+
+    fun useProfile(p: InjectionProfile) {
+        profile = p
+    }
 
     /**
      * 最近一次注入失败的具体原因（失败的 provider + 异常信息）；注入成功时清空。
@@ -279,7 +285,7 @@ class MockLocationEngine(private val context: Context) {
      * 建立测试提供者。失败时抛异常，由调用方决定如何提示用户。
      */
     @Suppress("DEPRECATION")
-    fun prepare() {
+    fun prepare(requested: InjectionProfile = profile) {
         if (!isSelectedAsMockApp()) {
             throw SecurityException(
                 if (isDeveloperOptionsEnabled())
@@ -288,12 +294,43 @@ class MockLocationEngine(private val context: Context) {
                     "请先开启开发者选项，再把本应用设为模拟位置信息应用"
             )
         }
+        profile = requested
+
+        val hasGps = try {
+            context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LOCATION_GPS)
+        } catch (_: Throwable) {
+            true
+        }
+        val providers = InjectionProfiles.providersFor(requested, Build.VERSION.SDK_INT, hasGps)
 
         active.clear()
-        for (name in PROVIDERS) {
+        registerProviders(providers)
+
+        var used = requested
+        // 请求的档案一个 provider 都没挂上时回退到智能适配，尽可能让注入生效
+        if (active.isEmpty() && requested != InjectionProfile.AUTO) {
+            Log.w(TAG, "profile $requested produced no provider, fallback to AUTO")
+            registerProviders(InjectionProfiles.providersFor(InjectionProfile.AUTO, Build.VERSION.SDK_INT, hasGps))
+            used = InjectionProfile.AUTO
+        }
+        if (active.isEmpty()) {
+            throw IllegalStateException("无法启用模拟位置提供者（${providers.joinToString("/")}），请确认已授权模拟位置")
+        }
+        effectiveProfile = used
+        Log.i(TAG, "mock ready: profile=$used active=$active")
+    }
+
+    /**
+     * 逐个注册并启用测试提供者。
+     *
+     * addTestProvider 会「替换同名真实 provider」，所以注册同名的 gps 之后，
+     * 系统不再把本机 GPS 芯片的定位结果发给任何应用。requiresNetwork / requiresSatellite
+     * 都传 false：测试提供者不依赖真实硬件，没有 GPS 模块的平板/车机也能注入。
+     */
+    @Suppress("DEPRECATION")
+    private fun registerProviders(names: List<String>) {
+        for (name in names) {
             try {
-                // requiresNetwork / requiresSatellite 都传 false：测试提供者不依赖真实硬件，
-                // 没有 GPS 模块的平板/车机也能注入。
                 lm.addTestProvider(
                     name,
                     false, false, false, false,
@@ -304,20 +341,19 @@ class MockLocationEngine(private val context: Context) {
             } catch (e: IllegalArgumentException) {
                 // 已经存在（可能是上次没清理干净），直接复用
                 Log.i(TAG, "provider $name already exists, reuse")
+            } catch (t: Throwable) {
+                // 个别 ROM 会直接抛 SecurityException：跳过这个 provider，继续试下一个
+                Log.w(TAG, "addTestProvider($name) failed", t)
+                continue
             }
 
             try {
                 lm.setTestProviderEnabled(name, true)
-                active.add(name)
+                if (!active.contains(name)) active.add(name)
             } catch (t: Throwable) {
                 Log.w(TAG, "enable provider $name failed", t)
             }
         }
-
-        if (active.isEmpty()) {
-            throw IllegalStateException("无法启用模拟位置提供者，请确认已授权模拟位置")
-        }
-        Log.i(TAG, "mock ready: $active")
     }
 
     /** 注入一帧；stats 会作为 extras 挂到 Location 上，供下游应用读取卫星数 */
@@ -357,7 +393,12 @@ class MockLocationEngine(private val context: Context) {
      * 用模拟位置对外服务，而不是在用本机真实 GPS。
      */
     fun readBack(): ReadBack? {
-        for (name in PROVIDERS) {
+        // 先读当前档案实际挂上的 provider（顺序即优先级，fused 优先档案会先读 fused）
+        val order = LinkedHashSet<String>().apply {
+            addAll(active)
+            addAll(ALL_PROVIDERS)
+        }
+        for (name in order) {
             try {
                 val loc = lm.getLastKnownLocation(name) ?: continue
                 val mock = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -388,7 +429,13 @@ class MockLocationEngine(private val context: Context) {
      * 但系统里还挂着上次的测试 provider，会导致设备一直卡在假位置上。
      */
     fun release() {
-        for (name in PROVIDERS) {
+        // 不依赖当前档案或 active 列表：进程被杀重启后可能不知道上次注册过哪些，
+        // 把系统里可能挂着的测试 provider 全部清一遍，避免设备一直卡在假位置。
+        val names = LinkedHashSet<String>().apply {
+            addAll(ALL_PROVIDERS)
+            addAll(active)
+        }
+        for (name in names) {
             try {
                 lm.setTestProviderEnabled(name, false)
             } catch (_: Throwable) {

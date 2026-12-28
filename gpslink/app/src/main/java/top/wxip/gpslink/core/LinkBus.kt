@@ -46,7 +46,13 @@ data class LinkStatus(
     /** NMEA 输出：0 表示未开启 */
     val nmeaPort: Int = 0,
     /** 当前连上 NMEA 端口的客户端数量 */
-    val nmeaClients: Int = 0
+    val nmeaClients: Int = 0,
+    /** 断链桥接中：定位帧已中断，正在 5 秒窗口内保持最后位置，避免蓝点停摆/漂移 */
+    val bridging: Boolean = false,
+    /** 被预测引擎判定为跳变并拒绝的帧数，排障用 */
+    val rejectedFrames: Long = 0,
+    /** 当前生效的注入档案 key（auto / gps_only / standard / no_gnss / fused） */
+    val injectProfile: String = ""
 )
 
 /**

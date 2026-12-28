@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  连接页 · 竖屏。
+  层级：页头 → 权限引导条 → 主状态卡（角色 / 状态 / 主操作）→ 开始前检查 →
+        扫码入口 → 二维码 → 实时状态瓦片 → 采样能力 → 运行日志。
+  所有业务 id 与 layout-land 保持一致（LayoutParityTest 会逐 id 对比）。
+-->
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -12,7 +18,7 @@
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:paddingLeft="@dimen/page_pad"
-        android:paddingTop="28dp"
+        android:paddingTop="24dp"
         android:paddingRight="@dimen/page_pad">
 
         <TextView
@@ -25,38 +31,34 @@
             style="@style/GnssPageSub"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
             android:text="@string/page_link_subtitle" />
 
-        <RadioGroup
-            android:id="@+id/role"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/seg_height"
-            android:layout_marginBottom="16dp"
-            android:background="@drawable/bg_segment"
-            android:orientation="horizontal"
-            android:padding="4dp">
+        <!-- 未授予定位权限时的引导条：授权后由代码隐藏 -->
+        <LinearLayout
+            android:id="@+id/perm_banner"
+            style="@style/GnssWarnBanner"
+            android:visibility="gone">
 
-            <RadioButton
-                android:id="@+id/role_send"
-                style="@style/GnssSeg"
-                android:checked="true"
-                android:text="@string/role_send" />
+            <TextView
+                android:id="@+id/perm_banner_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:lineSpacingExtra="2dp"
+                android:text="尚未授予定位权限：可先浏览界面，但共享和接收定位都需要它。"
+                android:textColor="@color/warn"
+                android:textSize="@dimen/caption_text" />
 
-            <RadioButton
-                android:id="@+id/role_receive"
-                style="@style/GnssSeg"
-                android:text="@string/role_receive" />
-        </RadioGroup>
+            <Button
+                android:id="@+id/perm_banner_btn"
+                style="@style/GnssStepBtn"
+                android:layout_marginLeft="8dp"
+                android:text="授权" />
+        </LinearLayout>
 
-        <Button
-            android:id="@+id/btn_scan"
-            style="@style/GnssBtn"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/touch_min"
-            android:layout_marginBottom="14dp"
-            android:text="扫码连接共享端" />
-
-        <LinearLayout style="@style/GnssCard">
+        <!-- 主状态卡 -->
+        <LinearLayout style="@style/GnssHeroCard">
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -65,43 +67,72 @@
                 android:orientation="horizontal">
 
                 <TextView
-                    android:id="@+id/action_title"
-                    style="@style/GnssValue"
+                    style="@style/GnssHeroOverline"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
-                    android:text="@string/role_desc_title" />
+                    android:text="GNSS LINK · 实时定位桥接" />
 
                 <TextView
                     android:id="@+id/state_badge"
+                    style="@style/GnssChip"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_tag"
-                    android:paddingLeft="10dp"
-                    android:paddingTop="4dp"
-                    android:paddingRight="10dp"
-                    android:paddingBottom="4dp"
-                    android:text="未运行"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="12sp" />
+                    android:text="未运行" />
             </LinearLayout>
+
+            <RadioGroup
+                android:id="@+id/role"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/seg_height"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_hero_segment"
+                android:orientation="horizontal"
+                android:padding="4dp">
+
+                <RadioButton
+                    android:id="@+id/role_send"
+                    style="@style/GnssHeroSeg"
+                    android:checked="true"
+                    android:text="@string/role_send" />
+
+                <RadioButton
+                    android:id="@+id/role_receive"
+                    style="@style/GnssHeroSeg"
+                    android:text="@string/role_receive" />
+            </RadioGroup>
+
+            <TextView
+                android:id="@+id/action_title"
+                style="@style/GnssHeroTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="18dp"
+                android:text="@string/role_desc_title" />
 
             <TextView
                 android:id="@+id/action_hint"
-                style="@style/GnssHint"
+                style="@style/GnssHeroHint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/role_desc" />
 
+            <TextView
+                android:id="@+id/hero_steps"
+                style="@style/GnssHeroSteps"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="正在检查运行条件…" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
+                android:layout_marginTop="16dp"
                 android:orientation="horizontal">
 
                 <Button
                     android:id="@+id/start"
-                    style="@style/GnssBtnPrimary"
+                    style="@style/GnssHeroBtnPrimary"
                     android:layout_width="0dp"
                     android:layout_height="@dimen/touch_min"
                     android:layout_weight="1"
@@ -109,30 +140,164 @@
 
                 <Button
                     android:id="@+id/stop"
-                    style="@style/GnssBtn"
+                    style="@style/GnssHeroBtnGhost"
                     android:layout_width="0dp"
                     android:layout_height="@dimen/touch_min"
                     android:layout_marginLeft="10dp"
-                    android:layout_weight="0.55"
+                    android:layout_weight="0.5"
                     android:enabled="false"
                     android:text="停止" />
             </LinearLayout>
 
             <Button
                 android:id="@+id/local_loop"
-                style="@style/GnssBtn"
+                style="@style/GnssHeroBtnGhost"
                 android:layout_width="match_parent"
-                android:layout_height="@dimen/touch_min"
+                android:layout_height="44dp"
                 android:layout_marginTop="10dp"
+                android:minHeight="44dp"
                 android:text="本机自测" />
 
             <TextView
                 android:id="@+id/local_loop_hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingExtra="2dp"
+                android:text="同一台手机自己发自己收，用来单机验证整条链路。默认发送到 127.0.0.1:7007"
+                android:textColor="@color/hero_text_muted"
+                android:textSize="@dimen/caption_text" />
+        </LinearLayout>
+
+        <!-- 开始前检查：把「还差什么」直接列出来 -->
+        <LinearLayout style="@style/GnssCard">
+
+            <TextView
+                style="@style/GnssCardTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="开始前检查" />
+
+            <TextView
                 style="@style/GnssHint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="同一台手机自己发自己收，用于单机验证。默认发送到 127.0.0.1:7007" />
+                android:layout_marginTop="4dp"
+                android:text="按顺序完成即可开始；已完成的项目会变成绿色对勾。" />
+
+            <LinearLayout style="@style/GnssStepRow">
+
+                <TextView
+                    android:id="@+id/step_perm_dot"
+                    style="@style/GnssStepDot"
+                    android:text="1" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="10dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/step_perm_title"
+                        style="@style/GnssStepTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="定位权限" />
+
+                    <TextView
+                        android:id="@+id/step_perm_hint"
+                        style="@style/GnssStepHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="共享与接收都需要精确定位权限" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/step_perm_btn"
+                    style="@style/GnssStepBtn"
+                    android:layout_marginLeft="8dp"
+                    android:text="去授权" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/GnssStepRow">
+
+                <TextView
+                    android:id="@+id/step_mock_dot"
+                    style="@style/GnssStepDot"
+                    android:text="2" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="10dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/step_mock_title"
+                        style="@style/GnssStepTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="模拟位置授权" />
+
+                    <TextView
+                        android:id="@+id/step_mock_hint"
+                        style="@style/GnssStepHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="接收端必需：在开发者选项里选择本应用为模拟位置应用" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/step_mock_btn"
+                    style="@style/GnssStepBtn"
+                    android:layout_marginLeft="8dp"
+                    android:text="去设置" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/GnssStepRow">
+
+                <TextView
+                    android:id="@+id/step_keep_dot"
+                    style="@style/GnssStepDot"
+                    android:text="3" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="10dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/step_keep_title"
+                        style="@style/GnssStepTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="后台保活" />
+
+                    <TextView
+                        android:id="@+id/step_keep_hint"
+                        style="@style/GnssStepHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="可选：防止息屏或切后台后被系统清理" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/step_keep_btn"
+                    style="@style/GnssStepBtn"
+                    android:layout_marginLeft="8dp"
+                    android:text="去开启" />
+            </LinearLayout>
         </LinearLayout>
+
+        <Button
+            android:id="@+id/btn_scan"
+            style="@style/GnssScanRow"
+            android:text="扫码连接共享端　›" />
 
         <LinearLayout
             android:id="@+id/qr_card"
@@ -184,56 +349,76 @@
                 android:text="两台设备需在同一 Wi-Fi 或热点下。" />
         </LinearLayout>
 
+        <!-- 实时状态：链路 + 定位数据合并成 2 列信息瓦片 -->
         <LinearLayout style="@style/GnssCard">
 
             <TextView
                 style="@style/GnssCardTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="链路" />
+                android:text="实时状态" />
 
-            <LinearLayout style="@style/GnssKvRow">
-                <TextView style="@style/GnssKvKey" android:text="本机地址" />
-                <TextView android:id="@+id/link_ip" style="@style/GnssKvValue" android:text="—" />
-            </LinearLayout>
-
-            <LinearLayout style="@style/GnssKvRow">
-                <TextView style="@style/GnssKvKey" android:text="房间码" />
-                <TextView android:id="@+id/link_room" style="@style/GnssKvValue" android:text="8888" />
-            </LinearLayout>
-
-            <LinearLayout style="@style/GnssKvRow">
-                <TextView style="@style/GnssKvKey" android:text="传输方式" />
-                <TextView android:id="@+id/link_transport" style="@style/GnssKvValue" android:text="UDP / 7007" />
-            </LinearLayout>
-
-            <LinearLayout style="@style/GnssKvRow">
-                <TextView style="@style/GnssKvKey" android:text="对端" />
-                <TextView android:id="@+id/link_peer" style="@style/GnssKvValue" android:text="未连接" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <LinearLayout style="@style/GnssCard">
-
-            <TextView
-                style="@style/GnssCardTitle"
-                android:layout_width="wrap_content"
+            <LinearLayout
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="定位数据" />
+                android:layout_marginTop="12dp"
+                android:orientation="horizontal">
 
-            <LinearLayout style="@style/GnssKvRow">
-                <TextView style="@style/GnssKvKey" android:text="坐标" />
-                <TextView android:id="@+id/fix_coord" style="@style/GnssKvValue" android:text="—" />
+                <LinearLayout style="@style/GnssTile" android:layout_weight="1">
+
+                    <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="本机地址" />
+                    <TextView android:id="@+id/link_ip" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="—" />
+                </LinearLayout>
+
+                <LinearLayout style="@style/GnssTile" android:layout_marginLeft="10dp" android:layout_weight="1">
+
+                    <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="房间码" />
+                    <TextView android:id="@+id/link_room" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="8888" />
+                </LinearLayout>
             </LinearLayout>
 
-            <LinearLayout style="@style/GnssKvRow">
-                <TextView style="@style/GnssKvKey" android:text="速率 · 精度" />
-                <TextView android:id="@+id/fix_rate" style="@style/GnssKvValue" android:text="—" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <LinearLayout style="@style/GnssTile" android:layout_weight="1">
+
+                    <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="传输方式" />
+                    <TextView android:id="@+id/link_transport" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="UDP / 7007" />
+                </LinearLayout>
+
+                <LinearLayout style="@style/GnssTile" android:layout_marginLeft="10dp" android:layout_weight="1">
+
+                    <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="对端" />
+                    <TextView android:id="@+id/link_peer" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="未连接" />
+                </LinearLayout>
             </LinearLayout>
 
-            <LinearLayout style="@style/GnssKvRow">
-                <TextView style="@style/GnssKvKey" android:text="帧数" />
-                <TextView android:id="@+id/fix_count" style="@style/GnssKvValue" android:text="0" />
+            <LinearLayout style="@style/GnssTile" android:layout_width="match_parent" android:layout_marginTop="10dp">
+
+                <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="坐标" />
+                <TextView android:id="@+id/fix_coord" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="—" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:orientation="horizontal">
+
+                <LinearLayout style="@style/GnssTile" android:layout_weight="1">
+
+                    <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="速率 · 精度" />
+                    <TextView android:id="@+id/fix_rate" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="—" />
+                </LinearLayout>
+
+                <LinearLayout style="@style/GnssTile" android:layout_marginLeft="10dp" android:layout_weight="1">
+
+                    <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="帧数" />
+                    <TextView android:id="@+id/fix_count" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0" />
+                </LinearLayout>
             </LinearLayout>
         </LinearLayout>
 
@@ -282,7 +467,7 @@
                 android:layout_marginTop="10dp"
                 android:background="@drawable/bg_field"
                 android:fontFamily="monospace"
-                android:maxHeight="280dp"
+                android:maxHeight="240dp"
                 android:maxLines="500"
                 android:minLines="6"
                 android:scrollbars="vertical"

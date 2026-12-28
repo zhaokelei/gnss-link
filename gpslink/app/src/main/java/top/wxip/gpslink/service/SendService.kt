@@ -1,5 +1,6 @@
 package top.wxip.gpslink.service
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,6 +9,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.location.Location
 import android.location.LocationListener
@@ -243,9 +245,25 @@ class SendService : Service(), LocationListener {
             btMac = Prefs.loadBtMac(this)
         }
 
-        startAsForeground()
+        // 缺定位权限时 startForeground(location 类型) 在 Android 14 会直接抛 SecurityException；
+        // 这里统一拦截，只记录日志并安静退出，不让服务崩溃
+        if (!guardLocation()) return START_NOT_STICKY
+        if (!startAsForeground()) return START_NOT_STICKY
         if (!running) start()
         return START_STICKY
+    }
+
+    /** 定位权限保护：缺权限时不启动前台服务、不订阅定位 */
+    private fun guardLocation(): Boolean {
+        val ok = ContextCompat.checkSelfPermission(
+            this, Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!ok) {
+            LinkBus.log("缺少定位权限，发送端未启动：请先授予定位权限")
+            LinkBus.update { it.copy(running = false, role = Role.NONE) }
+            stopSelf()
+        }
+        return ok
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -290,13 +308,21 @@ class SendService : Service(), LocationListener {
 
     // ---------------------------------------------------------------- 生命周期
 
-    private fun startAsForeground() {
+    private fun startAsForeground(): Boolean {
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
         } else 0
-        ServiceCompat.startForeground(
-            this, NOTIF_ID, buildNotification("正在共享定位"), type
-        )
+        return try {
+            ServiceCompat.startForeground(
+                this, NOTIF_ID, buildNotification("正在共享定位"), type
+            )
+            true
+        } catch (t: Throwable) {
+            LinkBus.log("前台服务启动失败：${t.message ?: t.javaClass.simpleName}")
+            LinkBus.update { it.copy(running = false, role = Role.NONE) }
+            try { stopSelf() } catch (_: Throwable) { }
+            false
+        }
     }
 
     private fun createChannel() {
