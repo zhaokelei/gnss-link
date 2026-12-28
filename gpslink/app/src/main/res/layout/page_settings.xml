@@ -342,19 +342,19 @@
                 <RadioButton
                     android:id="@+id/theme_light"
                     style="@style/GnssSeg"
-                    android:text="浅色" />
+                    android:text="浅色瓷白" />
 
                 <RadioButton
                     android:id="@+id/theme_dark"
                     style="@style/GnssSeg"
-                    android:text="深色" />
+                    android:text="深色科技" />
             </RadioGroup>
 
             <TextView
                 style="@style/GnssHint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="夜间行车建议固定深色，避免频繁切换造成刺眼。" />
+                android:text="浅色瓷白为柔和白底，深色科技为深蓝黑底；夜间行车建议固定深色科技。" />
         </LinearLayout>
 
         <LinearLayout style="@style/GnssCard">
@@ -490,6 +490,98 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="开始共享后显示连接地址" />
+        </LinearLayout>
+
+
+        <LinearLayout style="@style/GnssCard">
+
+            <TextView
+                style="@style/GnssCardTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="高级参数" />
+
+            <LinearLayout style="@style/GnssSectionRow">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="有界预测"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        style="@style/GnssHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="按速度/航向外推最多 1.5 秒并做残差平滑，打开地图更顺滑；关闭则只按收到的帧注入。" />
+                </LinearLayout>
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/predict_toggle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="10dp"
+                    android:minHeight="@dimen/touch_min"
+                    android:minWidth="@dimen/touch_min"
+                    android:thumb="@drawable/switch_thumb"
+                    android:track="@drawable/switch_track" />
+            </LinearLayout>
+
+            <LinearLayout style="@style/GnssSectionRow">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="断链桥接"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp" />
+
+                    <TextView
+                        style="@style/GnssHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:text="定位帧中断 5 秒内保持最后位置并继续注入，避免蓝点突然停更或消失。" />
+                </LinearLayout>
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/bridge_toggle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="10dp"
+                    android:minHeight="@dimen/touch_min"
+                    android:minWidth="@dimen/touch_min"
+                    android:thumb="@drawable/switch_thumb"
+                    android:track="@drawable/switch_track" />
+            </LinearLayout>
+
+            <Button
+                android:id="@+id/btn_restore_loc"
+                style="@style/GnssBtn"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/touch_min"
+                android:layout_marginTop="12dp"
+                android:text="清除注入残留并恢复本机定位" />
+
+            <TextView
+                style="@style/GnssHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="预测/桥接开关在下次开始接收后生效；恢复本机定位前需先停止当前任务。" />
         </LinearLayout>
 
         <LinearLayout style="@style/GnssCard">

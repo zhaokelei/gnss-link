@@ -16,7 +16,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import top.wxip.gpslink.core.ConnectCode
+import androidx.appcompat.widget.SwitchCompat
 import top.wxip.gpslink.core.LinkBus
+import top.wxip.gpslink.core.Prefs
 import top.wxip.gpslink.core.Role
 
 /**
@@ -147,6 +149,68 @@ class FeatureUiTest {
         assertFalse(repair.isEnabled)
         activity.findViewById<Button>(R.id.btn_shizuku_refresh).performClick()
         shadowOf(activity.mainLooper).idle()
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun `首页主卡实时指标与连接信息随状态更新`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        LinkBus.update {
+            it.copy(running = true, role = Role.SENDER, speed = 10f, accuracy = 5f, rateHz = 1f)
+        }
+        shadowOf(activity.mainLooper).idle()
+        // 10 m/s = 36 km/h
+        assertEquals("36", activity.findViewById<TextView>(R.id.hero_speed).text.toString())
+        assertEquals("±5.0 m", activity.findViewById<TextView>(R.id.hero_acc).text.toString())
+        assertTrue(activity.findViewById<TextView>(R.id.hero_pair).text.toString().contains("房间码"))
+        activity.findViewById<Button>(R.id.btn_copy_pair).performClick()
+        shadowOf(activity.mainLooper).idle()
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun `高级参数开关持久化且恢复本机定位不崩溃`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        val predict = activity.findViewById<SwitchCompat>(R.id.predict_toggle)
+        val bridge = activity.findViewById<SwitchCompat>(R.id.bridge_toggle)
+        assertTrue(predict.isChecked)
+        assertTrue(bridge.isChecked)
+        predict.isChecked = false
+        bridge.isChecked = false
+        shadowOf(activity.mainLooper).idle()
+        assertFalse(Prefs.loadPredictEnabled(activity))
+        assertFalse(Prefs.loadBridgeEnabled(activity))
+        activity.findViewById<Button>(R.id.btn_restore_loc).performClick()
+        shadowOf(activity.mainLooper).idle()
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun `清除日志与地图查看按钮可用`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        activity.findViewById<Button>(R.id.btn_clear_log).performClick()
+        shadowOf(activity.mainLooper).idle()
+        assertEquals("暂无日志", activity.findViewById<TextView>(R.id.logs).text.toString())
+        // 卫星页：没有定位时点地图查看只提示复制，不崩溃
+        activity.findViewById<LinearLayout>(R.id.dock_sat).performClick()
+        shadowOf(activity.mainLooper).idle()
+        assertTrue(activity.findViewById<Button>(R.id.btn_open_map) != null)
+        activity.findViewById<Button>(R.id.btn_open_map).performClick()
+        shadowOf(activity.mainLooper).idle()
+        assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun `关于页版本号连点七次不崩溃`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        repeat(7) {
+            activity.findViewById<TextView>(R.id.about_version).performClick()
+            shadowOf(activity.mainLooper).idle()
+        }
         assertFalse(activity.isFinishing)
     }
 }

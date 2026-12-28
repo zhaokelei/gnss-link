@@ -7,10 +7,10 @@
     <color name="brand_container">#E4ECFF</color>
 
     <!-- 页面背景与卡片 -->
-    <color name="bg_top">#E9F1FF</color>
-    <color name="bg_mid">#F2F6FF</color>
-    <color name="bg_bottom">#F7FAFF</color>
-    <color name="surface">#F4F7FD</color>
+    <color name="bg_top">#EDF1F8</color>
+    <color name="bg_mid">#F3F6FB</color>
+    <color name="bg_bottom">#F9FAFD</color>
+    <color name="surface">#F1F5FB</color>
     <color name="card">#FFFFFF</color>
     <color name="stroke">#E8EEF9</color>
     <color name="divider">#EEF2F8</color>

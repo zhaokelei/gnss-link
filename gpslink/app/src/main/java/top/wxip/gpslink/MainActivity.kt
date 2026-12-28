@@ -32,6 +32,7 @@ import top.wxip.gpslink.ui.CompassView
 import top.wxip.gpslink.ui.SatelliteBarsView
 import top.wxip.gpslink.ui.SatelliteSkyView
 import top.wxip.gpslink.ui.SpeedGaugeView
+import top.wxip.gpslink.ui.UiFx
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
@@ -181,6 +182,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     /** 本机局域网地址列表上次渲染的指纹（地址变化才重建行） */
     private var lanSig = ""
 
+    /** 关于页版本号连点计数（连点 7 次打开开发者选项） */
+    private var versionTapCount = 0
+    private var versionTapFirstAt = 0L
+
     /** 赞赏码面板是否展开 */
     private var rewardOpen = false
 
@@ -227,6 +232,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 }
                 "shizuku-repair" -> onShizukuRepair()
                 "copy-coord" -> copyCoord()
+                "open-map" -> openInMap()
                 "probe" -> runProbe()
                 "theme" -> applyThemeMode(data.optString("value", "system"))
                 "autostart" -> {
@@ -273,6 +279,27 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 }
                 // 注入档案
                 "profile" -> selectProfile(data.optString("key", "auto"))
+                // 高级参数
+                "predict" -> {
+                    val on = data.optBoolean("enabled", true)
+                    Prefs.savePredictEnabled(this, on)
+                    LinkBus.log(if (on) "已开启有界预测（重新开始接收后生效）" else "已关闭有界预测，按收到的帧直接注入（重新开始接收后生效）")
+                    toast(if (on) "已开启有界预测" else "已关闭有界预测")
+                }
+                "bridge" -> {
+                    val on = data.optBoolean("enabled", true)
+                    Prefs.saveBridgeEnabled(this, on)
+                    LinkBus.log(if (on) "已开启断链桥接：中断 5 秒内保持最后位置（重新开始接收后生效）" else "已关闭断链桥接（重新开始接收后生效）")
+                    toast(if (on) "已开启断链桥接" else "已关闭断链桥接")
+                }
+                "restore-location" -> restoreLocation()
+                // 连接页 · 连接信息与日志
+                "copy-pair" -> copyPairInfo()
+                "clear-log" -> {
+                    logLines.clear()
+                    emitLog()
+                    toast("已清除日志")
+                }
                 // 设备体检
                 "diag-run" -> runDiagnostics()
                 "diag-copy" -> if (lastDiagText.isBlank()) toast("请先点击「开始体检」") else copyText(lastDiagText)
@@ -291,7 +318,11 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             "access" to R.id.dock_access,
             "settings" to R.id.dock_settings,
             "about" to R.id.dock_about
-        ).forEach { (key, id) -> findViewById<LinearLayout>(id).setOnClickListener { showPage(key) } }
+        ).forEach { (key, id) ->
+            val dock = findViewById<LinearLayout>(id)
+            dock.setOnClickListener { showPage(key) }
+            UiFx.attachPress(dock)
+        }
 
         // 连接页
         findViewById<RadioGroup>(R.id.role).setOnCheckedChangeListener { _, id ->
@@ -399,6 +430,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
         // 卫星页 · 复制当前坐标；连接页坐标瓦片点一下也能复制
         findViewById<Button>(R.id.btn_copy_coord)?.setOnClickListener { act("copy-coord") }
+        findViewById<Button>(R.id.btn_open_map)?.setOnClickListener { act("open-map") }
         findViewById<TextView>(R.id.fix_coord)?.setOnClickListener { copyCoord() }
 
         // 授权页 · Shizuku 刷新与一键增强
@@ -407,10 +439,30 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
         // 关于页 · 赞赏码展开/收起与放大查看
         findViewById<LinearLayout>(R.id.reward_row)?.setOnClickListener { toggleReward() }
+        findViewById<LinearLayout>(R.id.reward_row)?.let { UiFx.attachPress(it) }
         findViewById<ImageView>(R.id.reward_qr)?.setOnClickListener { showRewardDialog() }
+        // 关于页 · 彩蛋：连点版本号 7 次直达开发者选项
+        findViewById<TextView>(R.id.about_version)?.setOnClickListener { onVersionTap() }
+
+        // 连接页 · 主卡连接信息复制、清除日志、「查看信号与卫星详情」入口
+        findViewById<Button>(R.id.btn_copy_pair)?.setOnClickListener { act("copy-pair") }
+        findViewById<Button>(R.id.btn_clear_log)?.setOnClickListener { act("clear-log") }
+        findViewById<Button>(R.id.btn_open_sat)?.setOnClickListener { showPage("sat") }
+
+        // 设置页 · 高级参数（预测 / 桥接开关与恢复本机定位）
+        findViewById<SwitchCompat>(R.id.predict_toggle)?.setOnCheckedChangeListener { _, on ->
+            if (!uiBinding) act("predict", JSONObject().put("enabled", on))
+        }
+        findViewById<SwitchCompat>(R.id.bridge_toggle)?.setOnCheckedChangeListener { _, on ->
+            if (!uiBinding) act("bridge", JSONObject().put("enabled", on))
+        }
+        findViewById<Button>(R.id.btn_restore_loc)?.setOnClickListener { act("restore-location") }
+        // 给整棵视图树里的按钮 / 可点击文本统一挂上按压回弹反馈
+        UiFx.bindPressFeedback(window.decorView)
     }
 
     private fun showPage(key: String) {
+        val changed = uiPage != key
         uiPage = key
         val pages = mapOf(
             "link" to R.id.page_link,
@@ -430,6 +482,12 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             findViewById<View>(id).visibility = if (k == key) View.VISIBLE else View.GONE
         }
         docks.forEach { (k, id) -> findViewById<LinearLayout>(id).isSelected = k == key }
+        pages[key]?.let { id ->
+            val page = findViewById<View>(id) ?: return@let
+            // 切页时播放入场动画：整页淡入上移 + 卡片依次入场；底部导航同步轻弹反馈
+            if (changed) UiFx.animatePageIn(page)
+        }
+        docks[key]?.let { id -> findViewById<LinearLayout>(id)?.let { if (changed) UiFx.bounce(it) } }
     }
 
     private fun setSwitch(id: Int, on: Boolean) {
@@ -459,6 +517,127 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 isEnabled = true
                 setOnClickListener {
                     if (!LinkBus.status.running) act("start", currentConfig())
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- 主卡实时指标
+    /**
+     * 首页主卡上的实时指标与连接信息（对齐竞品首页主视觉）：
+     * 当前车速 km/h、精度、卫星 used/visible，以及「IP:端口 · 房间码」一键复制。
+     */
+    private fun renderHeroMetrics(d: JSONObject) {
+        val loc = java.util.Locale.US
+        val speedKmh = d.optDouble("speed", 0.0) * 3.6
+        val acc = d.optDouble("accuracy", 0.0)
+        val used = lastSatList.count { it.usedInFix }
+        val total = lastSatList.size
+        setTextIfChanged(R.id.hero_speed, "%.0f".format(loc, speedKmh.coerceAtLeast(0.0)))
+        setTextIfChanged(R.id.hero_acc, if (acc > 0.0) "±%.1f m".format(loc, acc) else "—")
+        setTextIfChanged(R.id.hero_sats, if (total > 0) "$used/$total" else "—")
+
+        val ip = NetInfo.localIpv4()
+        val cfg = Prefs.loadSend(this)
+        val port = (findViewById<EditText>(R.id.port)?.text?.toString()?.toIntOrNull()) ?: cfg.port
+        val sid = findViewById<EditText>(R.id.sid)?.text?.toString()?.trim()?.ifBlank { "8888" } ?: cfg.sid
+        setTextIfChanged(
+            R.id.hero_pair,
+            if (ip.isBlank()) "未连接局域网 · 仅蓝牙可用 · 房间码 $sid"
+            else "$ip:$port · 房间码 $sid"
+        )
+    }
+
+    private fun copyPairInfo() {
+        val ip = NetInfo.localIpv4()
+        val cfg = Prefs.loadSend(this)
+        val port = (findViewById<EditText>(R.id.port)?.text?.toString()?.toIntOrNull()) ?: cfg.port
+        val sid = findViewById<EditText>(R.id.sid)?.text?.toString()?.trim()?.ifBlank { "8888" } ?: cfg.sid
+        val text = if (ip.isBlank()) "房间码 $sid" else "$ip:$port  房间码 $sid"
+        copyText(text)
+    }
+
+    /**
+     * 清除注入残留并恢复本机定位：
+     * 撤销所有测试 provider、恢复系统定位模式（若曾被 Shizuku 切成仅 GPS）。
+     * 运行中不允许执行，避免把正在用的通道拆掉。
+     */
+    private fun restoreLocation() {
+        if (LinkBus.status.running) {
+            toast("请先在「连接」页停止当前任务，再恢复本机定位")
+            return
+        }
+        LinkBus.log("正在清除注入残留并恢复本机定位…")
+        thread {
+            var released = false
+            try {
+                engine.release()
+                released = true
+            } catch (t: Throwable) {
+                LinkBus.log("清理测试 provider 失败：${t.message}")
+            }
+            var modeRestored = false
+            try {
+                if (MockLocationEngine.fusedDisabledByUs) {
+                    modeRestored = engine.restoreFusedLocationViaShizuku() == true
+                }
+            } catch (_: Throwable) {
+            }
+            uiHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                val msg = buildString {
+                    append(if (released) "已清除测试 provider 残留" else "清理测试 provider 失败")
+                    if (modeRestored) append("，已恢复系统高精度定位")
+                }
+                LinkBus.log(msg)
+                toast(msg)
+                publishChecks()
+            }
+        }
+    }
+
+    /** 在系统默认地图里打开当前注入坐标，方便核对蓝点落位（对应竞品的「地图验证」） */
+    private fun openInMap() {
+        val s = LinkBus.status
+        if (s.lat == 0.0 && s.lon == 0.0) {
+            toast("暂无可查看的坐标：先开始共享/接收或注入固定点")
+            return
+        }
+        val loc = java.util.Locale.US
+        val lat = "%.6f".format(loc, s.lat)
+        val lon = "%.6f".format(loc, s.lon)
+        val uri = Uri.parse("geo:$lat,$lon?q=$lat,$lon")
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (intent.resolveActivity(packageManager) != null) {
+                startActivity(intent)
+            } else {
+                copyText("$lat, $lon")
+                toast("未找到地图应用，已复制坐标")
+            }
+        } catch (t: Throwable) {
+            copyText("$lat, $lon")
+            toast("无法打开地图应用，已复制坐标")
+        }
+    }
+
+    /** 关于页彩蛋：连续点击版本号 7 次打开开发者选项（部分车机没有设置入口） */
+    private fun onVersionTap() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - versionTapFirstAt > 4000L) {
+            versionTapCount = 0
+            versionTapFirstAt = now
+        }
+        versionTapCount++
+        val left = 7 - versionTapCount
+        when {
+            left in 1..3 -> toast("再点 $left 次打开开发者选项")
+            left <= 0 -> {
+                versionTapCount = 0
+                versionTapFirstAt = 0
+                LinkBus.log("已通过版本号入口打开开发者选项")
+                if (!engine.openMockSettings()) {
+                    toast("本机没有开发者选项页面，请用「命令行授权」里的 adb 命令")
                 }
             }
         }
@@ -531,6 +710,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             row.addView(sub)
             row.addView(copy)
             row.setOnClickListener { copyText(addr.ip) }
+            UiFx.attachPress(row)
             host.addView(row)
         }
     }
@@ -543,7 +723,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
     private fun applyRewardUi() {
         val panel = findViewById<LinearLayout>(R.id.reward_panel) ?: return
-        panel.visibility = if (rewardOpen) View.VISIBLE else View.GONE
+        UiFx.expand(panel, rewardOpen)
         findViewById<TextView>(R.id.reward_arrow)?.text = if (rewardOpen) "收起 ▴" else "展开 ▾"
     }
 
@@ -950,6 +1130,12 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             "需先把本机设为模拟位置应用，详见「开始前检查」。"
         else
             "两台设备连接同一 Wi-Fi 或热点，并使用相同房间码。"
+        // 切换角色时主标题淡入，给一个柔和的「内容已切换」反馈
+        findViewById<TextView>(R.id.action_title)?.apply {
+            animate().cancel()
+            alpha = 0.35f
+            animate().alpha(1f).setDuration(180L).start()
+        }
         // 运行中由 renderRunState 接管文案与配色，这里不要去覆盖
         if (!LinkBus.status.running) {
             renderRunState(false, uiRole)
@@ -1078,7 +1264,11 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     ) {
         val ctx = this
         findViewById<TextView>(dotId)?.apply {
-            text = if (ok) "✓" else number
+            val before = text.toString()
+            val after = if (ok) "✓" else number
+            text = after
+            // 步骤从「待办」变成「已完成」时弹一下圆点，给用户明确的完成反馈
+            if (before != after && ok) UiFx.pulse(this)
             when {
                 ok -> {
                     setBackgroundResource(R.drawable.bg_step_dot_ok)
@@ -1164,6 +1354,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 isClickable = true
                 setOnClickListener { act("profile", JSONObject().put("key", p.key)) }
             }
+            UiFx.attachPress(card)
             val title = TextView(this).apply {
                 text = p.label
                 textSize = 14f
@@ -1310,8 +1501,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 findViewById<Button>(R.id.btn_diag_share)?.isEnabled = text.isNotBlank()
                 findViewById<TextView>(R.id.diag_summary)?.text = merged?.summary ?: text
                 findViewById<TextView>(R.id.diag_detail)?.apply {
+                    val wasHidden = visibility != View.VISIBLE
                     visibility = View.VISIBLE
                     this.text = text
+                    if (wasHidden) UiFx.popIn(this)
                 }
             }
         }
@@ -1624,6 +1817,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 setSwitch(R.id.track_toggle, d.optBoolean("trackEnabled"))
                 setSwitch(R.id.nmea, d.optBoolean("nmeaEnabled"))
                 setSwitch(R.id.auto_reconnect, d.optBoolean("autoReconnect", true))
+                setSwitch(R.id.predict_toggle, d.optBoolean("predictEnabled", true))
+                setSwitch(R.id.bridge_toggle, d.optBoolean("bridgeEnabled", true))
                 lastSenderShown = ""
                 renderAutoReconnect(true)
                 syncProfileUi()
@@ -1755,6 +1950,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 syncProfileUi()
                 // 卫星页「信号与卫星详情」实时刷新；本机地址列表在地址变化时才重建
                 renderSatDetail(d)
+                renderHeroMetrics(d)
                 renderLanAddrs()
             }
             "satellites" -> {
@@ -1890,6 +2086,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             .put("autoReconnect", Prefs.loadAutoReconnect(this))
             .put("lastSender", Prefs.loadLastSender(this))
             .put("injectProfile", Prefs.loadInjectProfile(this))
+            .put("predictEnabled", Prefs.loadPredictEnabled(this))
+            .put("bridgeEnabled", Prefs.loadBridgeEnabled(this))
             .put("package", packageName)
             .put("keepAlive", keepAlive)
             // 排查车机问题时最需要的一行：报出系统版本，便于区分不同 ROM 的差异
@@ -2058,6 +2256,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         val list = lastSatList
         val used = list.count { it.usedInFix }
         setTextIfChanged(R.id.sat_sats, if (list.isEmpty()) "—" else "$used/${list.size}")
+        setTextIfChanged(R.id.hero_sats, if (list.isEmpty()) "—" else "$used/${list.size}")
         if (list.isEmpty()) {
             setTextIfChanged(R.id.sat_constellations, "暂无卫星数据")
             return
@@ -2132,8 +2331,11 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             else -> R.drawable.bg_tag_warn
         }
         findViewById<TextView>(R.id.sat_state)?.apply {
-            if (text.toString() != stateText) text = stateText
-            setTextColor(ContextCompat.getColor(context, stateColor))
+            if (text.toString() != stateText) {
+                text = stateText
+                UiFx.pulse(this)
+            }
+            setTextColor(ContextCompat.getColor(this@MainActivity, stateColor))
             if (tag != stateBg) {
                 setBackgroundResource(stateBg)
                 tag = stateBg
@@ -2200,6 +2402,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     /** 二维码缓存：地址/端口/房间码没变就不重新编码，别让每秒的状态刷新都重画一张图 */
     private var qrCacheKey = ""
 
+    /** 二维码卡片是否已经展示过：用来只在「隐藏→显示」时播一次入场动画 */
+    private var qrShownOnce = false
+
     private fun refreshQrCard(running: Boolean) {
         val card = findViewById<LinearLayout>(R.id.qr_card)
         val image = findViewById<ImageView>(R.id.qr_image)
@@ -2210,17 +2415,20 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         val role = LinkBus.status.role
         if (!running) {
             card.visibility = View.GONE
+            qrShownOnce = false
             return
         }
         // 仅局域网（UDP）链路需要二维码：蓝牙链路走自动发现/配对，不依赖 IP
         val linkKind = if (role == Role.SENDER) currentLink() else Prefs.loadLink(this)
         if (linkKind != "udp") {
             card.visibility = View.GONE
+            qrShownOnce = false
             return
         }
         val ip = NetInfo.localIpv4()
         if (ip.isBlank()) {
             card.visibility = View.GONE
+            qrShownOnce = false
             return
         }
         val port = findViewById<EditText>(R.id.port).text.toString()
@@ -2229,6 +2437,11 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         val receiver = role == Role.RECEIVER
 
         card.visibility = View.VISIBLE
+        if (!qrShownOnce) {
+            // 首次出现时轻微放大淡入（已显示后不再重复播放）
+            qrShownOnce = true
+            UiFx.popIn(card)
+        }
         title?.text = if (receiver) "接收端二维码（给发送端扫）" else "发送端二维码（给接收端扫）"
         addr.text = "$ip:$port"
         hint.text = if (receiver)

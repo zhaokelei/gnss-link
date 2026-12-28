@@ -70,6 +70,12 @@ android {
     }
 }
 
+// Robolectric 单测会加载整套资源与 Android 框架，默认 512m 堆在多测试类并行时容易 OOM
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "1536m"
+    jvmArgs("-XX:MaxMetaspaceSize=512m")
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation("androidx.multidex:multidex:2.0.1")

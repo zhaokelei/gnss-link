@@ -303,7 +303,17 @@ class ReceiveService : Service() {
 
     /** 换帧时的残差与预测逻辑已整体迁移到 [PredictionEngine] */
     /** 有界预测 + 断链桥接：跳变拒绝、最多 1.5s 线性外推、5s 内保持最后位置、残差平滑都在这里 */
-    private val predictor = PredictionEngine()
+    private var predictor = PredictionEngine()
+
+    /** 按偏好构造预测引擎：关闭预测 / 关闭桥接时把对应窗口设为 0（直接按帧注入 / 不保持） */
+    private fun buildPredictor(): PredictionEngine {
+        val predict = Prefs.loadPredictEnabled(this)
+        val bridge = Prefs.loadBridgeEnabled(this)
+        return PredictionEngine(
+            maxPredictMs = if (predict) 1500L else 0L,
+            bridgeMaxMs = if (bridge) 5000L else 0L
+        )
+    }
 
     /** 断链状态机：0=正常 1=桥接保持 2=超时保持（用于只在跳变点写日志） */
     private var bridgeState = 0
@@ -832,6 +842,8 @@ class ReceiveService : Service() {
 
     private fun start() {
         running = true
+        // 新一轮接收：按当前高级参数重建预测引擎
+        predictor = buildPredictor()
         // 新一轮接收：首帧注入日志与失败计数重新开始
         loggedFirstInject = false
         failStreak = 0

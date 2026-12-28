@@ -28,6 +28,30 @@ object Prefs {
     private const val K_LAST_SENDER = "last_sender"
     private const val K_LAST_RECEIVER = "last_receiver"
     private const val K_ASKED_LOCATION = "asked_location"
+    private const val K_PREDICT_ENABLED = "predict_enabled"
+    private const val K_BRIDGE_ENABLED = "bridge_enabled"
+
+    /** 有界预测（≤1.5s 线性外推 + 残差平滑），关闭后直接按帧注入 */
+    fun savePredictEnabled(ctx: Context, enabled: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putBoolean(K_PREDICT_ENABLED, enabled)
+            .apply()
+    }
+
+    fun loadPredictEnabled(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getBoolean(K_PREDICT_ENABLED, true)
+
+    /** 断链桥接（中断 5s 内保持最后位置并继续注入） */
+    fun saveBridgeEnabled(ctx: Context, enabled: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putBoolean(K_BRIDGE_ENABLED, enabled)
+            .apply()
+    }
+
+    fun loadBridgeEnabled(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getBoolean(K_BRIDGE_ENABLED, true)
 
     /** 发送端记住上一次握手成功的接收端 IP，下次启动优先单播给它 */
     fun saveLastReceiver(ctx: Context, host: String) {

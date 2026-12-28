@@ -293,8 +293,22 @@ object OverlayHud {
         val h = hud ?: return
         expanded = !expanded
         try {
-            h.panel.visibility = if (expanded) View.VISIBLE else View.GONE
-            h.toggle.text = if (expanded) TOGGLE_EXPANDED else TOGGLE_COLLAPSED
+            val ctx = h.root.context
+            if (expanded) {
+                h.panel.visibility = View.VISIBLE
+                h.panel.alpha = 0f
+                h.panel.translationY = -dp(ctx, 6f).toFloat()
+                h.panel.animate().alpha(1f).translationY(0f).setDuration(180L).start()
+                h.toggle.text = TOGGLE_EXPANDED
+            } else {
+                h.toggle.text = TOGGLE_COLLAPSED
+                h.panel.animate().alpha(0f).translationY(-dp(ctx, 6f).toFloat()).setDuration(140L)
+                    .withEndAction {
+                        h.panel.visibility = View.GONE
+                        h.panel.alpha = 1f
+                        h.panel.translationY = 0f
+                    }.start()
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "toggle failed", t)
         }
