@@ -380,5 +380,34 @@
                 android:layout_height="150dp"
                 android:layout_marginTop="14dp" />
         </LinearLayout>
+        <LinearLayout style="@style/GnssCard">
+
+            <TextView
+                style="@style/GnssCardTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="采样能力" />
+
+            <TextView
+                style="@style/GnssHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="保持室外或窗边，检测约需 12 秒。用来确认本机 GPS 实际能跑多快。" />
+
+            <android.widget.Button
+                android:id="@+id/btn_probe"
+                style="@style/GnssBtn"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/touch_min"
+                android:layout_marginTop="12dp"
+                android:text="检测频率" />
+
+            <TextView
+                android:id="@+id/probe_result"
+                style="@style/GnssHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/brand" />
+        </LinearLayout>
     </LinearLayout>
 </ScrollView>

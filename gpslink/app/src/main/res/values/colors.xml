@@ -63,4 +63,9 @@
     <color name="sat_gal">#18B67A</color>
     <color name="sat_qzss">#F5A524</color>
     <color name="sat_unknown">#94A3B8</color>
+    <!-- 次级按钮：白卡上也要一眼看出是按钮（浅蓝底 + 明确描边） -->
+    <color name="btn_bg">#EDF3FD</color>
+    <color name="btn_bg_pressed">#DAE7FB</color>
+    <color name="btn_stroke">#C3D5F3</color>
+    <color name="step_stroke">#B7CCF7</color>
 </resources>

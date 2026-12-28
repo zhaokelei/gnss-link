@@ -271,4 +271,46 @@ class FeatureUiTest {
         shadowOf(activity.mainLooper).idle()
         assertFalse(Prefs.isVerbose(activity))
     }
+
+    @Test
+    fun `保活已开启时授权页开关与状态文字保持一致`() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        Prefs.saveKeepAlive(app, true)
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        val sw = activity.findViewById<SwitchCompat>(R.id.keepalive)
+        assertTrue("保活已开启时开关必须为开", sw.isChecked)
+        assertEquals("已开启", activity.findViewById<TextView>(R.id.keepalive_state).text.toString())
+
+        // 通过连接页快捷按钮关闭，授权页开关与状态同步变化
+        activity.findViewById<Button>(R.id.btn_overlay_quick).performClick()
+        shadowOf(activity.mainLooper).idle()
+        assertFalse(activity.findViewById<SwitchCompat>(R.id.keepalive).isChecked)
+        assertEquals("未开启", activity.findViewById<TextView>(R.id.keepalive_state).text.toString())
+    }
+
+    @Test
+    fun `开始前检查有未完成项时保持展开且不显示折叠箭头`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        assertEquals(android.view.View.VISIBLE, activity.findViewById<LinearLayout>(R.id.step_body).visibility)
+        assertEquals(android.view.View.GONE, activity.findViewById<TextView>(R.id.step_arrow).visibility)
+        assertTrue(activity.findViewById<TextView>(R.id.step_summary).text.toString().contains("还差"))
+    }
+
+    @Test
+    fun `按钮使用原生Button不再被MaterialButton覆盖样式`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        for (id in listOf(R.id.btn_clear_log, R.id.btn_diag_run, R.id.btn_restore_loc, R.id.btn_copy_pair)) {
+            val v = activity.findViewById<android.view.View>(id)
+            assertTrue("控件 $id 应为 android.widget.Button", v is android.widget.Button)
+            assertFalse(
+                "控件 $id 不应是 MaterialButton（会覆盖背景造成蓝底蓝字）",
+                v is com.google.android.material.button.MaterialButton
+            )
+        }
+        // 运行日志已回到连接页
+        assertTrue(activity.findViewById<android.view.View>(R.id.logs) != null)
+    }
 }

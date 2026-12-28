@@ -182,6 +182,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     /** 本机局域网地址列表上次渲染的指纹（地址变化才重建行） */
     private var lanSig = ""
 
+    /** 开始前检查卡片：null=自动（三项全完成即折叠），true/false=用户手动折叠/展开 */
+    private var stepUserCollapsed: Boolean? = null
+    private var lastStepAllOk = false
+
     /** 关于页版本号连点计数（连点 7 次打开开发者选项） */
     private var versionTapCount = 0
     private var versionTapFirstAt = 0L
@@ -457,6 +461,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<Button>(R.id.step_perm_btn)?.setOnClickListener { onPermissionBannerClick() }
         findViewById<Button>(R.id.step_mock_btn)?.setOnClickListener { act("mock") }
         findViewById<Button>(R.id.step_keep_btn)?.setOnClickListener { showPage("access") }
+        findViewById<LinearLayout>(R.id.step_header)?.setOnClickListener { toggleStepCard() }
+        findViewById<LinearLayout>(R.id.step_header)?.let { UiFx.attachPress(it) }
 
         // 设置页 · 自动重连 / 注入档案 / 设备诊断
         findViewById<SwitchCompat>(R.id.auto_reconnect)?.setOnCheckedChangeListener { _, on ->
@@ -1453,6 +1459,43 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             hint = if (keepAlive) "退到后台时保持运行并显示悬浮窗"
             else "可选：防止息屏或切后台后被系统清理"
         )
+        // 三项全部打勾 → 默认折叠成一行；只要还有一项未完成 → 始终展开
+        val allOk = permOk && mockOk && keepAlive
+        val pending = listOf(permOk, mockOk, keepAlive).count { !it }
+        if (allOk && !lastStepAllOk) stepUserCollapsed = null
+        lastStepAllOk = allOk
+        applyStepCardState(allOk, pending)
+    }
+
+    /** 应用「开始前检查」折叠状态与摘要徽章 */
+    private fun applyStepCardState(allOk: Boolean, pending: Int) {
+        val body = findViewById<LinearLayout>(R.id.step_body) ?: return
+        val collapsed = allOk && (stepUserCollapsed ?: true)
+        val showBody = !collapsed
+        if ((body.visibility == View.VISIBLE) != showBody) {
+            UiFx.expand(body, showBody)
+        }
+        findViewById<TextView>(R.id.step_summary)?.apply {
+            text = if (allOk) "全部完成" else "还差 $pending 项"
+            setTextColor(ContextCompat.getColor(context, if (allOk) R.color.ok else R.color.warn))
+            setBackgroundResource(if (allOk) R.drawable.bg_tag_ok else R.drawable.bg_tag_warn)
+        }
+        findViewById<TextView>(R.id.step_arrow)?.apply {
+            // 有未完成项时不给折叠入口，避免用户把待办收起来忘了做
+            visibility = if (allOk) View.VISIBLE else View.GONE
+            text = if (collapsed) "展开 ▾" else "收起 ▴"
+        }
+    }
+
+    /** 点击「开始前检查」标题：全部完成时可手动展开/收起；有未完成项时提示先完成 */
+    private fun toggleStepCard() {
+        val allOk = hasLocationPermission() && engine.isSelectedAsMockApp() && keepAlive
+        if (!allOk) {
+            toast("还有检查项未完成，完成后会自动折叠；点右侧按钮逐项设置即可")
+            return
+        }
+        stepUserCollapsed = !(stepUserCollapsed ?: true)
+        renderStepCard()
     }
 
     private fun renderStep(
@@ -2023,6 +2066,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 setSwitch(R.id.auto_reconnect, d.optBoolean("autoReconnect", true))
                 setSwitch(R.id.predict_toggle, d.optBoolean("predictEnabled", true))
                 setSwitch(R.id.bridge_toggle, d.optBoolean("bridgeEnabled", true))
+                // 之前漏了保活开关，导致「后台保活 已开启」但开关停在关闭位置
+                keepAlive = d.optBoolean("keepAlive", keepAlive)
+                setSwitch(R.id.keepalive, keepAlive)
                 setSwitch(R.id.diag_log_toggle, d.optBoolean("verboseOn", false))
                 renderVerboseUi()
                 lastSenderShown = ""
@@ -2069,6 +2115,17 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                     if (overlay) View.GONE else View.VISIBLE
                 findViewById<Button>(R.id.btn_overlay_quick)?.text =
                     if (alive) "悬浮窗已开" else "开启悬浮窗"
+                // 状态文字与开关强制对齐（任何入口改动保活后，这里都会纠偏一次）
+                if (alive != keepAlive) keepAlive = alive
+                val keepSwitch = findViewById<SwitchCompat>(R.id.keepalive)
+                if (keepSwitch != null && keepSwitch.isChecked != alive) {
+                    uiBinding = true
+                    try {
+                        keepSwitch.isChecked = alive
+                    } finally {
+                        uiBinding = false
+                    }
+                }
                 findViewById<TextView>(R.id.keepalive_hint).text = when {
                     !overlay -> "尚未授予悬浮窗权限，当前保活只依赖常驻通知。"
                     alive -> "退到后台时角落会出现可拖动的小标签，点一下回到应用。"
@@ -2296,7 +2353,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             .put("bridgeEnabled", Prefs.loadBridgeEnabled(this))
             .put("verboseOn", Prefs.isVerbose(this))
             .put("package", packageName)
-            .put("keepAlive", keepAlive)
+            .put("keepAlive", Prefs.loadKeepAlive(this))
             // 排查车机问题时最需要的一行：报出系统版本，便于区分不同 ROM 的差异
             .put("engine", engineLabel())
             .put("version", currentVersion))
@@ -3395,6 +3452,16 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     private fun setKeepAlive(enabled: Boolean) {
         keepAlive = enabled
         Prefs.saveKeepAlive(this, enabled)
+        // 开关可能在授权页，也可能由连接页快捷按钮/悬浮窗入口触发，统一回写开关状态
+        val keepSwitch = findViewById<SwitchCompat>(R.id.keepalive)
+        if (keepSwitch != null && keepSwitch.isChecked != enabled) {
+            uiBinding = true
+            try {
+                keepSwitch.isChecked = enabled
+            } finally {
+                uiBinding = false
+            }
+        }
         if (enabled && !OverlayHud.canDraw(this)) {
             toast("未授予悬浮窗权限，保活只依赖常驻通知")
             requestOverlayPermission()

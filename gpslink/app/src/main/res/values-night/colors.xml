@@ -55,4 +55,8 @@
     <color name="sat_gal">#34D399</color>
     <color name="sat_qzss">#FBBF24</color>
     <color name="sat_unknown">#94A3B8</color>
+    <color name="btn_bg">#1C2A42</color>
+    <color name="btn_bg_pressed">#24365A</color>
+    <color name="btn_stroke">#34496D</color>
+    <color name="step_stroke">#2E4670</color>
 </resources>
