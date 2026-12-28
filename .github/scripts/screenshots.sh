@@ -45,16 +45,22 @@ CONFIGS=(
   "2400x900 240 car-ultrawide"
 )
 
-PAGES=("link" "satellites" "settings" "about")
+PAGES=("link" "satellites" "access" "settings" "about")
 
 # 当前焦点是否在本应用；用于确认启动成功，避免点到桌面图标
 app_focused() {
   local f
-  f=$(adb shell dumpsys window 2>/dev/null | grep -m1 mCurrentFocus || true)
+  # Android 14 上 dumpsys window 不一定有 mCurrentFocus，且可能先出现 mCurrentFocus=null，
+  # 所以取全部匹配行再判断，最后退到 dumpsys activity 的 ResumedActivity
+  f=$(adb shell dumpsys window 2>/dev/null | grep -E "mCurrentFocus|mFocusedApp" || true)
   case "$f" in
     *"$PKG"*) return 0 ;;
-    *) return 1 ;;
   esac
+  f=$(adb shell dumpsys activity activities 2>/dev/null | grep -E "ResumedActivity|mResumedActivity" || true)
+  case "$f" in
+    *"$PKG"*) return 0 ;;
+  esac
+  return 1
 }
 
 wait_app() {
@@ -98,23 +104,23 @@ for cfg in "${CONFIGS[@]}"; do
     continue
   fi
 
-  # 底栏四个页签的点击坐标：dock 宽 min(370dp, 屏宽-24)，高 56dp，离底 12dp
-  read -r X1 Y1 X2 Y2 X3 Y3 X4 Y4 <<< "$(python3 - "$W" "$H" "$dpi" <<'PY'
+  # 底栏五个页签的点击坐标：dock 左右各留 16dp、内边距 6dp，5 等分；纵向取底栏中线
+  read -r X1 Y1 X2 Y2 X3 Y3 X4 Y4 X5 Y5 <<< "$(python3 - "$W" "$H" "$dpi" <<'PY'
 import sys
 W, H, dpi = map(float, sys.argv[1:4])
 k = dpi / 160.0                     # 1 CSS px 对应的物理像素
 w_dp, h_dp = W / k, H / k
-dock = min(370.0, w_dp - 24)
-start = (w_dp - dock) / 2
-tab = dock / 4
-y = (h_dp - 12 - 28) * k
-xs = [int((start + tab * (i + 0.5)) * k) for i in range(4)]
-print(xs[0], int(y), xs[1], int(y), xs[2], int(y), xs[3], int(y))
+start = 16.0 + 6.0                  # 外边距 + 内边距
+inner = w_dp - 32.0 - 12.0          # 5 个页签均分
+tab = inner / 5.0
+y = int((h_dp - 16.0 - 6.0 - 32.0) * k)
+xs = [int((start + tab * (i + 0.5)) * k) for i in range(5)]
+print(*[v for x in xs for v in (x, y)])
 PY
 )"
 
-  coords=("$X1 $Y1" "$X2 $Y2" "$X3 $Y3" "$X4 $Y4")
-  for i in 0 1 2 3; do
+  coords=("$X1 $Y1" "$X2 $Y2" "$X3 $Y3" "$X4 $Y4" "$X5 $Y5")
+  for i in 0 1 2 3 4; do
     # 每次点击前确认还在本应用，避免误触桌面图标后拍出别的东西
     if ! app_focused; then
       echo "   !! 点击前已离开应用，重新拉起"
