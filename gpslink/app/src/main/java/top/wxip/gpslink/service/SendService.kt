@@ -671,7 +671,12 @@ class SendService : Service(), LocationListener {
             // 接收端主动广播找人：它可能先于发送端启动，或者刚换了端口。
             // 这里直接认下对端并回一条 SEND，让接收端立刻知道往哪发心跳。
             Protocol.T_FIND -> {
-                if (o.optString("sid") != sid) return
+                // 接收端房间码与发送端不同时不再静默丢弃：仍回送本机 T_SEND（带发送端房间码），
+                // 接收端收到后自动对齐为本端房间码，两端无需手工改码就能自动连上。
+                val rxSid = o.optString("sid")
+                if (rxSid != sid) {
+                    logOnce("接收端房间码不一致（对方 $rxSid / 本机 $sid），已回送本机房间码用于自动对齐")
+                }
                 val addr = from ?: return
                 val port = o.optInt("port", peerPort)
                 adoptPeer(addr, port, o.optString("name"))

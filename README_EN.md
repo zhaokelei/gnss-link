@@ -15,7 +15,7 @@ Phone A (has GPS)            Wi-Fi / Hotspot            Phone B (no GPS needed)
 
 <p align="right"><a href="./README.md">🇨🇳 中文版</a></p>
 
-## Current Version 1.4.3
+## Current Version 1.4.4
 
 Android 4.4 (API 19) and above. Main capabilities:
 
@@ -32,6 +32,7 @@ Android 4.4 (API 19) and above. Main capabilities:
 - **All LAN addresses**: lists every usable interface IPv4, copy on tap, paste pairing info from clipboard.
 - **Signal & satellite page**: coordinates (copy/map view/badges), speed & true-north gauges, 2x3 metrics, link status, sky plot, per-constellation band naming & counting (GPS L1/L2/L5, BDS B1I/B1C/B2a/B2b/B3I, Galileo E1/E5a/E5b/E6, GLONASS G1/G2/G3, QZSS, NavIC).
 - **UI & motion**: native `android.widget` UI with 5 bottom tabs (Link / Satellite / Access / Settings / About); Light Porcelain / Dark Tech themes; Material-Motion-style press scale, page entrance stagger, smooth gauge animations, expand/collapse.
+- **Merged start/stop button**: single primary button switches between "Start sharing/receiving" and "Stop sharing/receiving" (red when running) by role and state; separate stop button removed. **Collapsible auto-scrolling log box**: collapsed by default (latest 6 lines), expandable to show all buffered logs (up to 500) inside a fixed height box capped relative to screen height so it never pushes UI off screen. **Auto room-code alignment**: if sender and receiver room codes differ, receiver adopts the sender's room code automatically on WHO / T_SEND / T_LOC (and sender replies to mismatched FIND with its own room code so receiver aligns), connecting without manual edits.
 - **Extras**: NMEA over TCP, boot auto-start, keep-alive overlay HUD (expandable with close/open/collapse buttons), track record & playback, fixed-point injection, local loopback self-test, in-app update, reward QR code, unified new brand icon (purple gradient + white location pin) across launcher (adaptive & PNG), About page, and status-bar notification icon.
 
 

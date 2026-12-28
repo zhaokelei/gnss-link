@@ -1537,10 +1537,8 @@ class ReceiveService : Service() {
     ) {
         when (o.optString("t")) {
             Protocol.T_WHO -> {
-                if (o.optString("sid") != sid) {
-                    logOnce("收到广播但房间码不一致（对方 ${o.optString("sid")} / 本机 $sid）")
-                    return
-                }
+                // 房间码不一致不再拒绝：以发送端房间码为准自动对齐，实现无需手改的自动连接
+                if (!adoptSenderRoomCode(o.optString("sid"), from?.hostAddress ?: "蓝牙")) return
                 whoCount++
                 if (from != null) {
                     senderAddr = from
@@ -1565,7 +1563,7 @@ class ReceiveService : Service() {
 
             // 发送端回应了我们的 FIND：记下地址与端口，之后就能直接发心跳
             Protocol.T_SEND -> {
-                if (o.optString("sid") != sid) return
+                if (!adoptSenderRoomCode(o.optString("sid"), from?.hostAddress ?: "蓝牙")) return
                 if (from != null) {
                     senderAddr = from
                     senderPort = o.optInt("port", fromPort).takeIf { it in 1024..65535 } ?: fromPort
@@ -1585,8 +1583,7 @@ class ReceiveService : Service() {
                 // 丢弃而不是缓存，是为了恢复时立刻用最新一帧，而不是回放积压的旧点。
                 if (fixedPlace != null) return
                 if (o.optString("sid") != sid) {
-                    logOnce("房间码不匹配，已忽略来自 ${from?.hostAddress ?: "蓝牙"} 的数据")
-                    return
+                    if (!adoptSenderRoomCode(o.optString("sid"), from?.hostAddress ?: "蓝牙")) return
                 }
                 // 单帧解析失败（例如字段为 JSON null 时 getDouble 抛异常）只丢这一帧：
                 // 异常不能冒泡到 loop 级 catch，那里会 sleep 200ms 连带丢掉后续包
@@ -1693,6 +1690,23 @@ class ReceiveService : Service() {
                 }
             }
         }
+    }
+
+    /**
+     * 房间码不一致自动对齐：以发送端的房间码为准（发送端广播/回执里携带 sid），
+     * 写入偏好并立即更新内存中的 sid，使双方无需手工改房间码就能自动连上。
+     */
+    private fun adoptSenderRoomCode(incomingSid: String, source: String): Boolean {
+        val clean = incomingSid.trim()
+        if (clean.isBlank() || clean.length > 64) return false
+        if (clean == sid) return true
+        val old = sid
+        sid = clean
+        val cfg = Prefs.loadSend(this)
+        Prefs.saveReceive(this, port, sid)
+        Prefs.saveSend(this, cfg.host, port, sid, cfg.intervalMs)
+        LinkBus.log("房间码不一致（本机 $old / 发送端 $clean），已自动对齐为发送端房间码，正在自动连接…")
+        return true
     }
 
     /** 记录最近一次握手的发送端 IP，供下次启动自动重连；只在变化时落盘 */

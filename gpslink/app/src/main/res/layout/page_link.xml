@@ -286,7 +286,7 @@
                     android:layout_marginLeft="10dp"
                     android:layout_weight="0.5"
                     android:enabled="false"
-                    android:text="停止" />
+                    android:text="停止" android:visibility="gone" />
             </LinearLayout>
 
             <android.widget.Button
@@ -534,7 +534,9 @@
         <!-- 实时状态：链路 + 定位数据合并成 2 列信息瓦片 -->
         <LinearLayout style="@style/GnssCard">
 
-            <LinearLayout style="@style/GnssSectionRow">
+            <LinearLayout
+                android:id="@+id/log_header"
+                style="@style/GnssSectionRow">
 
                 <TextView
                     style="@style/GnssCardTitle"
@@ -542,6 +544,20 @@
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="实时状态" />
+
+                <TextView
+                    android:id="@+id/log_count"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="最新"
+                    android:textColor="@color/text_tertiary"
+                    android:textSize="@dimen/caption_text" />
+
+                <android.widget.Button
+                    android:id="@+id/btn_log_toggle"
+                    style="@style/GnssStepBtn"
+                    android:layout_marginLeft="8dp"
+                    android:text="展开 ▾" />
 
                 <android.widget.Button
                     android:id="@+id/btn_overlay_quick"
@@ -664,6 +680,7 @@
                     android:text="运行日志" />
 
                 <android.widget.Button
+                    android:layout_marginLeft="8dp"
                     android:id="@+id/btn_clear_log"
                     style="@style/GnssStepBtn"
                     android:text="清除日志" />
@@ -672,7 +689,7 @@
             <TextView
                 android:id="@+id/logs"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="140dp"
                 android:layout_marginTop="10dp"
                 android:background="@drawable/bg_field"
                 android:fontFamily="monospace"

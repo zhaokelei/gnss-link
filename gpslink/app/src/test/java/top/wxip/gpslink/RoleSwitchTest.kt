@@ -79,16 +79,16 @@ class RoleSwitchTest {
         shadowOf(activity.mainLooper).idle()
 
         val role = activity.findViewById<RadioGroup>(R.id.role)
-        // 两个分段都被禁用，且按钮仍显示共享中
+        // 两个分段都被禁用，且主按钮显示停止共享
         assertFalse(activity.findViewById<android.widget.RadioButton>(R.id.role_send).isEnabled)
         assertFalse(activity.findViewById<android.widget.RadioButton>(R.id.role_receive).isEnabled)
-        assertEquals("共享中", activity.findViewById<Button>(R.id.start).text.toString())
+        assertEquals("停止共享", activity.findViewById<Button>(R.id.start).text.toString())
 
         // 即使代码里强行 check 接收，也会被恢复为发送并给出提示
         role.check(R.id.role_receive)
         shadowOf(activity.mainLooper).idle()
         assertEquals(R.id.role_send, role.checkedRadioButtonId)
-        assertEquals("共享中", activity.findViewById<Button>(R.id.start).text.toString())
+        assertEquals("停止共享", activity.findViewById<Button>(R.id.start).text.toString())
         assertTrue(activity.findViewById<TextView>(R.id.hero_steps).text.toString().contains("先停止才能切换角色"))
 
         // 停止后恢复可切换
@@ -110,12 +110,12 @@ class RoleSwitchTest {
 
         val role = activity.findViewById<RadioGroup>(R.id.role)
         assertEquals(R.id.role_receive, role.checkedRadioButtonId)
-        assertEquals("接收中", activity.findViewById<Button>(R.id.start).text.toString())
+        assertEquals("停止接收", activity.findViewById<Button>(R.id.start).text.toString())
 
         role.check(R.id.role_send)
         shadowOf(activity.mainLooper).idle()
         assertEquals(R.id.role_receive, role.checkedRadioButtonId)
-        assertEquals("接收中", activity.findViewById<Button>(R.id.start).text.toString())
+        assertEquals("停止接收", activity.findViewById<Button>(R.id.start).text.toString())
         assertTrue(activity.findViewById<TextView>(R.id.hero_steps).text.toString().contains("先停止才能切换角色"))
     }
 }

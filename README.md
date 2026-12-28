@@ -1,6 +1,6 @@
 # GNSS Link — 局域网 GPS 共享 / 模拟定位
 
-## 当前版本 1.4.3
+## 当前版本 1.4.4
 
 面向手机、平板与车机，兼容 Android 4.4（API 19）到最新 Android，主要能力：
 
@@ -29,6 +29,8 @@
 - **主题与动效**：浅色瓷白 / 深色科技 / 跟随系统，横竖屏双栏自适应；Material Motion 风格的按压回弹、切页错峰入场、仪表数值平滑过渡与折叠展开动画。
 
 界面为原生 Android 控件（`android.widget`），5 页底部导航：连接、卫星、授权、设置、关于。
+
+**体验细节**：开始/停止合并为同一个主按钮（按角色与运行状态自动在「开始共享/开始接收」与「停止共享/停止接收」之间切换，运行中为红色停止态）；运行日志可展开/折叠：默认折叠只显示最新 6 条、展开显示最近全部（固定高度内部滚动，高度按屏幕比例限制，不会顶出屏幕）；**两端房间码不一致时自动对齐**（接收端以发送端房间码为准自动改码并建链，无需手工修改）
 
 - 入口为 `gpslink/app/src/main/java/top/wxip/gpslink/MainActivity.kt`，深度检测独立页为 `DeepTestActivity.kt`，扫码页为 `ScanActivity.kt`。
 - 界面布局在 `gpslink/app/src/main/res/layout/` 与 `layout-land/`，卡片与按钮背景在 `res/drawable/`，配色与主题在 `res/values/` 与 `res/values-night/`。

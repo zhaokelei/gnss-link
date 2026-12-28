@@ -80,6 +80,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     private var keepAlive = false
     private var pendingAction: (() -> Unit)? = null
     private val logLines = ArrayDeque<String>()
+
+    /** 运行日志展开状态：false = 折叠（只显示最新几条），true = 展开（显示缓冲区内全部日志） */
+    private var logExpanded = false
     private val remoteExpiry = Runnable { publishSatellites() }
 
     // 自更新：保留最新安装包的文件名与已落盘 APK，供前端按需触发
@@ -519,6 +522,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         // 连接页 · 主卡连接信息复制、清除日志、「查看信号与卫星详情」入口
         findViewById<Button>(R.id.btn_copy_pair)?.setOnClickListener { act("copy-pair") }
         findViewById<Button>(R.id.btn_clear_log)?.setOnClickListener { act("clear-log") }
+        findViewById<Button>(R.id.btn_log_toggle)?.setOnClickListener { toggleLogExpanded() }
+        findViewById<LinearLayout>(R.id.log_header)?.setOnClickListener { toggleLogExpanded() }
+        findViewById<TextView>(R.id.logs)?.movementMethod = ScrollingMovementMethod.getInstance()
+        applyLogBoxHeight()
         findViewById<Button>(R.id.btn_open_sat)?.setOnClickListener { showPage("sat") }
 
         // 连接页 · 悬浮窗快捷开关
@@ -585,11 +592,13 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
      */
     private fun renderRunState(running: Boolean, role: String) {
         val receive = role == "RECEIVER" || uiRole == "receiver"
+        // 开始/停止合并到同一个主按钮：独立 stop 按钮隐藏，不再并排占用位置
+        findViewById<Button>(R.id.stop)?.visibility = View.GONE
         findViewById<Button>(R.id.start).apply {
             if (running) {
-                setBackgroundResource(R.drawable.bg_hero_btn_running)
+                setBackgroundResource(R.drawable.bg_btn_danger)
                 setTextColor(ContextCompat.getColor(context, R.color.hero_text))
-                text = if (receive) "接收中" else "共享中"
+                text = if (receive) "停止接收" else "停止共享"
                 isEnabled = true
                 setOnClickListener { act("stop") }
             } else {
@@ -1244,6 +1253,47 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             }
             .setNegativeButton("取消", null)
             .show()
+    }
+
+    // ---------------------------------------------------------------- 日志折叠/展开
+    /**
+     * 日志框高度按屏幕尺寸计算并设固定值：
+     * - 折叠态：约 140dp（小屏/横屏不超过屏高 22%），只显示最新几条；
+     * - 展开态：约 340dp（不超过屏高 42%），内部滚动查看全部日志。
+     * 固定高度 + 内部滚动，日志再多也不会把页面撑变形或顶出屏幕。
+     */
+    private fun applyLogBoxHeight() {
+        val tv = findViewById<TextView>(R.id.logs) ?: return
+        val dm = resources.displayMetrics
+        val collapsedPx = (140f * dm.density).toInt()
+            .coerceIn((96f * dm.density).toInt(), (dm.heightPixels * 0.22f).toInt())
+        val expandedPx = (340f * dm.density).toInt()
+            .coerceIn(collapsedPx, (dm.heightPixels * 0.42f).toInt())
+        val target = if (logExpanded) expandedPx else collapsedPx
+        if (tv.layoutParams.height != target) {
+            tv.layoutParams = tv.layoutParams.apply { height = target }
+            tv.requestLayout()
+        }
+        findViewById<Button>(R.id.btn_log_toggle)?.text = if (logExpanded) "收起 ▴" else "展开 ▾"
+        scrollLogsToBottom(tv)
+    }
+
+    private fun toggleLogExpanded() {
+        logExpanded = !logExpanded
+        applyLogBoxHeight()
+        emitLog()
+    }
+
+    /** 把日志框滚到最底部，保证最新一行始终可见 */
+    private fun scrollLogsToBottom(tv: TextView) {
+        tv.post {
+            if (isFinishing || isDestroyed) return@post
+            val layout = tv.layout ?: return@post
+            if (layout.lineCount == 0) return@post
+            val visibleH = (tv.height - tv.paddingTop - tv.paddingBottom).coerceAtLeast(1)
+            val y = layout.getLineBottom(layout.lineCount - 1) - visibleH
+            tv.scrollTo(0, if (y > 0) y else 0)
+        }
     }
 
     private fun currentConfig(): JSONObject = JSONObject()
@@ -2151,7 +2201,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 applyRoleLock(running)
                 syncPresetState()
                 renderRunState(running, d.optString("role"))
-                findViewById<Button>(R.id.stop).isEnabled = running
+                findViewById<Button>(R.id.stop)?.apply {
+                    visibility = View.GONE
+                    isEnabled = running
+                }
                 findViewById<TextView>(R.id.state_badge).apply {
                     text = when {
                         !running -> "未运行"
@@ -2195,6 +2248,13 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                         d.optDouble("accuracy", 0.0)
                     )
                 findViewById<TextView>(R.id.fix_count).text = d.optLong("fixCount", 0L).toString()
+                // 接收端房间码被自动对齐为发送端房间码后，同步刷新输入框与卡片显示
+                if (running && d.optString("role") == "RECEIVER") {
+                    val curSid = Prefs.loadSend(this).sid
+                    val et = findViewById<EditText>(R.id.sid)
+                    if (et != null && et.text.toString() != curSid) et.setText(curSid)
+                    setTextIfChanged(R.id.link_room, curSid)
+                }
                 val nmeaPort = d.optInt("nmeaPort", 0)
                 findViewById<TextView>(R.id.nmea_address).text = if (nmeaPort > 0)
                     "监听中：" + d.optString("localIp") + ":" + nmeaPort
@@ -2244,8 +2304,15 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 val lines = (data as? JSONArray)?.let { arr ->
                     (0 until arr.length()).map { arr.optString(it) }
                 } ?: emptyList()
-                findViewById<TextView>(R.id.logs).text =
-                    if (lines.isEmpty()) "暂无日志" else lines.takeLast(500).joinToString("\n")
+                val shown = if (logExpanded) lines.takeLast(MAX_LOG_KEEP) else lines.takeLast(6)
+                val tv = findViewById<TextView>(R.id.logs)
+                tv.text = if (shown.isEmpty()) "暂无日志" else shown.joinToString("\n")
+                setTextIfChanged(
+                    R.id.log_count,
+                    if (lines.isEmpty()) "暂无日志" else "共 ${lines.size} 条" + if (logExpanded) " · 全部" else " · 最新"
+                )
+                findViewById<Button>(R.id.btn_log_toggle)?.text = if (logExpanded) "收起 ▴" else "展开 ▾"
+                scrollLogsToBottom(tv)
             }
             "tracks" -> {
                 val arr = d?.optJSONArray("items") ?: (data as? JSONArray)
@@ -2855,6 +2922,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         private const val KEY_ROLE = "ui_role"
         /** Shizuku 授权请求码，回调里只用来区分是不是自己发起的请求 */
         private const val SHIZUKU_REQUEST_CODE = 1001
+        /** 运行日志缓冲上限：超出后最旧的日志丢弃 */
+        private const val MAX_LOG_KEEP = 500
 
         // 更新日志走 CDN，固定 URL 会被缓存住导致迟迟收不到新版本提示，
         // 每次请求带上时间戳，让 CDN 按不同 URL 处理，始终回源。
@@ -3229,7 +3298,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
     override fun onLog(line: String) {
         logLines.addLast(line)
-        while (logLines.size > 500) logLines.removeFirst()
+        // 内存最多保留最近 MAX_LOG_KEEP 条，旧的自动丢弃
+        while (logLines.size > MAX_LOG_KEEP) logLines.removeFirst()
         emitLog()
     }
 
