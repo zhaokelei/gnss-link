@@ -158,6 +158,23 @@ object DeviceDiagnostics {
         }
         items += guard("env.maps", G_ENV, "地图应用") { checkMaps(ctx) }
 
+        // 机型检测与厂商适配
+        items += guard("device.model", "机型适配", "机型识别") {
+            val dm = DeviceModel.detect(ctx)
+            Item(
+                "device.model", "机型适配", "机型识别", Status.INFO, dm.brief(),
+                "推荐档案：${dm.recommendedProfile.label}（${dm.recommendReason}）"
+            )
+        }
+        items += guard("device.adapt", "机型适配", "厂商适配步骤") {
+            val dm = DeviceModel.detect(ctx)
+            Item(
+                "device.adapt", "机型适配", "厂商适配步骤", Status.INFO,
+                dm.steps.joinToString("；"),
+                dm.shizukuHint
+            )
+        }
+
         return buildReport(items)
     }
 

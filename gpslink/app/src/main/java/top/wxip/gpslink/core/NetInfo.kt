@@ -114,4 +114,72 @@ object NetInfo {
 
     /** 不仅给出主地址，还给全部候选 */
     fun localIpv4Of() = best()
+
+    /**
+     * 自动发现探测目标：兼容普通路由器局域网、手机热点、车机热点。
+     *
+     *  - 各网卡的子网定向广播（InterfaceAddress.broadcast 为 null 时按 IP + 前缀长度自算）；
+     *  - 网关候选 x.x.x.1：手机/车机热点的「主机」本身就是网关，部分热点会屏蔽客户端广播，
+     *    但客户端单播给网关（也就是热点主机上的对端 App）一定可达；
+     *  - 255.255.255.255 全网广播兜底。
+     * 已排除蜂窝网卡与 169.254 链路本地地址，不会把发现包发到移动网络。
+     */
+    fun probeTargets(): List<java.net.InetAddress> {
+        val out = LinkedHashSet<java.net.InetAddress>()
+        val selfIps = HashSet<String>()
+        val nets = ArrayList<Triple<String, Long, Int>>() // ip, networkBase, prefix
+        try {
+            for (nif in NetworkInterface.getNetworkInterfaces()) {
+                if (!nif.isUp || nif.isLoopback) continue
+                val name = (nif.name ?: "").lowercase()
+                if (CELLULAR_HINTS.any { name.startsWith(it) || name.contains(it) }) continue
+                for (ia in nif.interfaceAddresses) {
+                    val addr = ia.address
+                    if (addr !is Inet4Address) continue
+                    if (addr.isLoopbackAddress || addr.isLinkLocalAddress) continue
+                    val host = addr.hostAddress ?: continue
+                    selfIps.add(host)
+                    val prefix = ia.networkPrefixLength.toInt()
+                    val ipLong = ipToLong(addr)
+                    val mask = if (prefix in 1..32) (-1L shl (32 - prefix)) and 0xFFFFFFFFL else 0xFFFFFF00L
+                    val base = ipLong and mask
+                    nets.add(Triple(host, base, prefix))
+                    val bcast: java.net.InetAddress? = ia.broadcast ?: runCatching {
+                        longToInet(base or (mask.inv() and 0xFFFFFFFFL))
+                    }.getOrNull()
+                    if (bcast != null && bcast.hostAddress != host) out.add(bcast)
+                }
+            }
+            for ((_, base, prefix) in nets) {
+                if (prefix !in 8..30) continue
+                val gw = runCatching { longToInet(base or 1L) }.getOrNull() ?: continue
+                if (gw.hostAddress !in selfIps) out.add(gw)
+            }
+        } catch (_: Throwable) {
+        }
+        try {
+            out.add(java.net.InetAddress.getByName("255.255.255.255"))
+        } catch (_: Throwable) {
+        }
+        return out.toList()
+    }
+
+    private fun ipToLong(a: Inet4Address): Long {
+        val b = a.address
+        return ((b[0].toLong() and 0xFF) shl 24) or ((b[1].toLong() and 0xFF) shl 16) or
+            ((b[2].toLong() and 0xFF) shl 8) or (b[3].toLong() and 0xFF)
+    }
+
+    private fun longToInet(v: Long): java.net.InetAddress? = try {
+        java.net.InetAddress.getByAddress(
+            byteArrayOf(
+                ((v shr 24) and 0xFF).toByte(),
+                ((v shr 16) and 0xFF).toByte(),
+                ((v shr 8) and 0xFF).toByte(),
+                (v and 0xFF).toByte()
+            )
+        )
+    } catch (_: Throwable) {
+        null
+    }
 }

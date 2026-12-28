@@ -315,4 +315,35 @@ object Prefs {
             .putString(K_SID, sid)
             .apply()
     }
+
+    private const val K_SHIZUKU_ENABLED = "shizuku_enabled"
+    private const val K_SHIZUKU_BOOST = "shizuku_boost"
+    private const val K_SHIZUKU_FUSED_OFF = "shizuku_fused_off"
+    private const val K_SHIZUKU_FALLBACK = "shizuku_shell_fallback"
+    private const val K_SHIZUKU_SCANS_SAVED = "shizuku_scans_saved"
+    private const val K_SHIZUKU_WIFI_PREV = "shizuku_wifi_prev"
+    private const val K_SHIZUKU_BLE_PREV = "shizuku_ble_prev"
+
+    fun saveShizukuEnabled(ctx: Context, on: Boolean) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(K_SHIZUKU_ENABLED, on).apply()
+    fun loadShizukuEnabled(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(K_SHIZUKU_ENABLED, false)
+
+    fun saveShizukuBoost(ctx: Context, on: Boolean) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(K_SHIZUKU_BOOST, on).apply()
+    fun loadShizukuBoost(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(K_SHIZUKU_BOOST, false)
+
+    fun saveShizukuFusedOff(ctx: Context, on: Boolean) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(K_SHIZUKU_FUSED_OFF, on).apply()
+    fun loadShizukuFusedOff(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(K_SHIZUKU_FUSED_OFF, false)
+
+    fun saveShizukuFallback(ctx: Context, on: Boolean) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(K_SHIZUKU_FALLBACK, on).apply()
+    fun loadShizukuFallback(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(K_SHIZUKU_FALLBACK, false)
+
+    fun saveShizukuScanBackup(ctx: Context, wifi: String, ble: String, saved: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString(K_SHIZUKU_WIFI_PREV, wifi)
+            .putString(K_SHIZUKU_BLE_PREV, ble)
+            .putBoolean(K_SHIZUKU_SCANS_SAVED, saved)
+            .apply()
+    }
+    fun loadShizukuScansSaved(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(K_SHIZUKU_SCANS_SAVED, false)
+    fun loadShizukuWifiScanBackup(ctx: Context): String = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(K_SHIZUKU_WIFI_PREV, "") ?: ""
+    fun loadShizukuBleScanBackup(ctx: Context): String = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(K_SHIZUKU_BLE_PREV, "") ?: ""
 }

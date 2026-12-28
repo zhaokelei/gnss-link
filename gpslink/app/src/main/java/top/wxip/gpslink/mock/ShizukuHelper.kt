@@ -46,6 +46,18 @@ object ShizukuHelper {
         false
     }
 
+    /** Shizuku App 是否已安装（用于区分「未安装」与「已安装但服务未启动」） */
+    fun isInstalled(ctx: android.content.Context): Boolean {
+        for (pkg in listOf("moe.shizuku.manager", "moe.shizuku.privileged.api")) {
+            try {
+                ctx.packageManager.getPackageInfo(pkg, 0)
+                return true
+            } catch (_: Throwable) {
+            }
+        }
+        return false
+    }
+
     /** 是否已获得 Shizuku 授权（用户在 Shizuku 里点了「允许」） */
     fun hasPermission(): Boolean = try {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) false else Impl.granted()

@@ -741,6 +741,14 @@
                     android:visibility="gone" />
 
                 <android.widget.Button
+                    android:id="@+id/btn_deep_test"
+                    style="@style/GnssBtn"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/touch_min"
+                    android:layout_marginTop="10dp"
+                    android:text="本机导航能力深度检测（动态移动 + 4 策略对照）" />
+
+                <android.widget.Button
                     android:id="@+id/btn_diag_run"
                     style="@style/GnssBtnPrimary"
                     android:layout_width="match_parent"

@@ -137,19 +137,37 @@ class FeatureUiTest {
     }
 
     @Test
-    fun `Shizuku 增强区新增刷新与一键增强按钮`() {
+    fun `Shizuku 增强区开关化并默认受授权约束`() {
         val activity = launch()
         shadowOf(activity.mainLooper).idle()
         activity.findViewById<LinearLayout>(R.id.dock_access).performClick()
         shadowOf(activity.mainLooper).idle()
         assertTrue(activity.findViewById<Button>(R.id.btn_shizuku_refresh) != null)
-        val repair = activity.findViewById<Button>(R.id.btn_shizuku_repair)
-        assertTrue(repair != null)
-        // 未授权 Shizuku 时一键增强不可点
-        assertFalse(repair.isEnabled)
+        val enabled = activity.findViewById<SwitchCompat>(R.id.shizuku_enabled)
+        val boost = activity.findViewById<SwitchCompat>(R.id.shizuku_boost)
+        assertTrue(enabled != null && boost != null)
+        assertTrue("总开关应可点击（未授权时点击会引导授权）", enabled.isEnabled)
+        // 未授权 Shizuku 时子开关全部禁用
+        assertFalse(boost.isEnabled)
+        assertFalse(activity.findViewById<SwitchCompat>(R.id.shizuku_fused_off).isEnabled)
+        assertFalse(activity.findViewById<SwitchCompat>(R.id.shizuku_shell_fallback).isEnabled)
         activity.findViewById<Button>(R.id.btn_shizuku_refresh).performClick()
         shadowOf(activity.mainLooper).idle()
         assertFalse(activity.isFinishing)
+    }
+
+    @Test
+    fun `Shizuku 增强开关状态从偏好回填`() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        Prefs.saveShizukuEnabled(app, true)
+        Prefs.saveShizukuBoost(app, true)
+        Prefs.saveShizukuFallback(app, true)
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        assertTrue(activity.findViewById<SwitchCompat>(R.id.shizuku_enabled).isChecked)
+        assertTrue(activity.findViewById<SwitchCompat>(R.id.shizuku_boost).isChecked)
+        assertTrue(activity.findViewById<SwitchCompat>(R.id.shizuku_shell_fallback).isChecked)
+        assertFalse(Prefs.loadShizukuFusedOff(activity))
     }
 
     @Test

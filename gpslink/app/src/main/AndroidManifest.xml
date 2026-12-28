@@ -110,6 +110,11 @@
             android:screenOrientation="portrait"
             android:theme="@style/Theme.GpsLink" />
 
+        <activity
+            android:name=".DeepTestActivity"
+            android:exported="false"
+            android:label="本机导航能力检测" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

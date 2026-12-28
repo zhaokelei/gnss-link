@@ -39,12 +39,15 @@ import top.wxip.gpslink.core.Role
 import top.wxip.gpslink.core.SatInfo
 import top.wxip.gpslink.core.SatWire
 import top.wxip.gpslink.core.SatelliteMonitor
+import top.wxip.gpslink.mock.ShizukuHelper
+import top.wxip.gpslink.mock.ShizukuOps
 import top.wxip.gpslink.transport.BleClient
 import top.wxip.gpslink.transport.BtSender
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.NetworkInterface
+import kotlin.concurrent.thread
 import java.net.SocketTimeoutException
 
 /**
@@ -372,6 +375,7 @@ class SendService : Service(), LocationListener {
         running = true
         lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         acquireWakeLock()
+        applyShizukuBoostOnStart()
 
         // NMEA over TCP：给车机导航/上位机留一条不依赖模拟位置授权的通路
         nmeaEnabled = Prefs.loadNmeaEnabled(this)
@@ -466,12 +470,26 @@ class SendService : Service(), LocationListener {
         } else {
             val tail = if (localLoop) "（本机自测：发往 127.0.0.1）" else ""
             LinkBus.log("发送端启动（局域网）：端口 $peerPort，房间码 $sid，本机 ${NetInfo.localIpv4()}$tail")
+            LinkBus.log("自动互联：广播 + 网关直探 + 上次接收端单播，等待接收端自动接入…")
         }
 
         main.post { registerLocation() }
         satMonitor = SatelliteMonitor(this) { list -> latestSats = list }.also { it.start() }
         main.post(ticker)
         if (!useBt) main.postDelayed(discovery, 120)
+    }
+
+    /** Shizuku 增强：发送端启动时自动加白名单 / active 分桶 / 关扫描干扰（仅总开关 + 自动增强都开且已授权） */
+    private fun applyShizukuBoostOnStart() {
+        if (!Prefs.loadShizukuEnabled(this) || !Prefs.loadShizukuBoost(this)) return
+        if (!ShizukuHelper.isAvailable() || !ShizukuHelper.hasPermission()) return
+        thread {
+            try {
+                LinkBus.log("Shizuku 自动增强：" + ShizukuOps.applyStartupBoost(this))
+            } catch (t: Throwable) {
+                LinkBus.log("Shizuku 自动增强异常：${t.message}")
+            }
+        }
     }
 
     private fun stopAll() {
@@ -508,6 +526,11 @@ class SendService : Service(), LocationListener {
                 running = false, role = Role.NONE, peer = "", online = false,
                 rateHz = 0f, rttMs = -1L, lat = 0.0, lon = 0.0, fixCount = 0
             )
+        }
+        try {
+            val scanMsg = ShizukuOps.restoreScans(this)
+            if (scanMsg.isNotBlank()) LinkBus.log(scanMsg)
+        } catch (_: Throwable) {
         }
         LinkBus.log("发送端已停止")
     }
@@ -886,7 +909,7 @@ class SendService : Service(), LocationListener {
                 }
             }
             // 还没找到人时加快一轮（1.5 秒），找到过但掉线后回到 3 秒，兼顾速度与耗电
-            main.postDelayed(this, if (peer == null) 1500L else 3000L)
+            main.postDelayed(this, if (peer == null) 1200L else 3000L)
         }
     }
 
@@ -963,23 +986,11 @@ class SendService : Service(), LocationListener {
     }
 
     /** 255.255.255.255 + 各网卡的子网广播地址，兼容路由器丢弃定向广播的情况 */
-    private fun localBroadcasts(): List<InetAddress> {
-        val out = LinkedHashSet<InetAddress>()
-        try {
-            out.add(InetAddress.getByName("255.255.255.255"))
-        } catch (_: Throwable) {
-        }
-        try {
-            for (nif in NetworkInterface.getNetworkInterfaces()) {
-                if (!nif.isUp || nif.isLoopback) continue
-                for (ia in nif.interfaceAddresses) {
-                    ia.broadcast?.let { out.add(it) }
-                }
-            }
-        } catch (_: Throwable) {
-        }
-        return out.toList()
-    }
+    /**
+     * 自动发现目标：子网广播 + 网关直探（手机/车机热点主机）+ 全网广播兜底，
+     * 由 NetInfo.probeTargets 统一计算，已排除蜂窝网卡。
+     */
+    private fun localBroadcasts(): List<InetAddress> = NetInfo.probeTargets()
 
     private fun logOnce(msg: String) {
         if (msg != lastLoggedError) {

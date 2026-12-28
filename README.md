@@ -1,28 +1,38 @@
 # GNSS Link — 局域网 GPS 共享 / 模拟定位
 
-## 当前版本 1.3.13
+## 当前版本 1.4.4
 
-面向车机与无人值守场景，主要能力：
+面向手机、平板与车机，兼容 Android 4.4（API 19）到最新 Android，主要能力：
 
-- **NMEA over TCP 输出**：共享端在 10110 端口推送 `$GPRMC` / `$GPGGA`，车机导航填 IP 即可读取，彻底绕开模拟位置授权。
+**定位共享与注入**
+- **三链路共享**：局域网 UDP（默认 7007）/ 安卓蓝牙 RFCOMM / 通用蓝牙 BLE（可与 iOS 互连），默认自动发现。
+- **自动互联（路由器 / 手机热点 / 车机热点）**：双端主动搜索，探测方式 = 子网定向广播 + 网关直探（x.x.x.1）+ 全网广播兜底，并优先单播上次对端；未连接时每 1.2 秒探测一轮，连上后自动停止广播省电；对方换 IP 也能自动找回。
+- **扫码连接**：支持「发送端扫接收端（车机）」方向；二维码带角色字段，扫码后自动填入地址、端口、房间码并开始连接；车机无摄像头时自动隐藏/置灰扫码按钮并给出指引。
+- **有界预测与断链桥接**：最多线性外推 1.5 秒后停住；移动中偏离预测 >150 米的跳变帧自动拒绝；定位帧中断 5 秒内保持最后位置并继续注入；设置页可开关。
+- **注入档案（5 种 + 机型智能适配）**：智能适配 / 纯 GPS 透传 / 标准 GNSS / 无 GPS 平板兼容 / 融合直通优先，设置页 2 列卡片选择，接收运行中可热切换；「智能适配」会自动识别机型与 GPS 框架选型（如 vivo/iQOO 优先纯 GPS 透传、无 GPS 硬件平板用无 GPS 兼容档案）。
 
-- **开机自动运行**：设置页开关，按上次使用的角色与参数自动拉起服务，适合每次断电重启的车机。
-- **按机型分流授权**：4.4–5.1 只需打开系统「允许模拟位置」开关，6.0 起改用 AppOps；授权页会识别当前系统版本，给出对应步骤与状态。车机裁掉开发者选项时，同一页给出 `adb shell appops set …` 命令，一键复制，效果等同手动授权且重启不丢。
-- **轨迹记录与回放**：接收端收到的定位帧按时间戳落盘，可离线回放，不需要发送端就能复现链路问题。
-- **应用内更新**：启动时读取更新日志，按其中的版本号与安装包名下载安装，关于页展示同一份日志。日志头部需要 `最新版本：x.y.z` 与 `安装包：gnss-link-x.y.z.apk` 两行，同目录放对应的 `gnss-link-x.y.z.apk` 即可。分发地址编译在应用内，这里不列出。
+**权限、Shizuku 与诊断**
+- **首次启动主动申请定位权限**：只主动弹一次；未授权也能正常浏览，首页显示引导条与待办步骤；被系统禁止弹窗时一键跳应用设置。
+- **模拟位置授权与命令行授权**：4.4–5.1 走系统开关，6.0+ 走 AppOps；提供 `adb shell appops set …` 一键复制，重启不丢。
+- **Shizuku 增强（开关组）**：启用 Shizuku 增强（总开关）、启动时自动防冻结与关扫描干扰（电池白名单 + active 待机分桶 + 代授权模拟位置 + 关 WLAN/蓝牙扫描，停止后恢复原值）、关闭系统融合定位、Shell 通道兜底；状态徽章区分「未安装 / 已安装但服务未启动 / 待授权 / 可启用 / 已启用」。
+- **环境体检与诊断**：17+ 项静态体检 + 动态写入自检，报告可复制、导出 `.txt` 分享；支持开启「详细诊断日志（限时 15 分钟）」。
+- **本机导航能力深度检测**：独立页面「本机导航能力检测」，11 步进度（可取消）、结果摘要（原生 GPS / 动态融合 / 模拟授权 / Shizuku 四项指标）、4 注入策略各 6 步动态移动对照（区分首点生效与持续跟随）、一键设为推荐档案，以及 **11 节完整报告**（设备与 ROM、系统能力声明、Provider 清单、授权与保活、槽位写入测试、GNSS 硬件痕迹、传感器与惯导、地图应用、实时定位与卫星、动态轨迹实测、Shizuku 与厂商建议）。
 
-**后台定位**（`ACCESS_BACKGROUND_LOCATION`）引导 —— Android 14 起从开机广播启动定位类前台服务需要它，否则系统会直接拒绝。
+**连接与设备信息**
+- **蓝牙搜索与配对**：应用内扫描周围经典蓝牙设备，未配对设备点击直接发起 `createBond` 配对并自动选中。
+- **本机所有局域网地址**：列出全部可用网卡 IPv4（Wi-Fi / 热点 / 有线 / USB 共享等，排除蜂窝），推荐地址标记、点行复制、一键粘贴连接信息。
+- **本机自测**：单机「发 → 127.0.0.1 → 收 → 注入」闭环验证；运行中禁止切换发送/接收角色，运行中锁定角色分段。
 
-卫星页提供圆盘方位与列表明细两种视图。圆盘按方位角与高度角摆放，盘外标出方位刻度，参与定位的卫星标出编号并按信号强弱区分大小；下方信号柱横向排列，可拖动查看全部卫星，每列给出载噪比、国旗、制式与编号。禁用双指与双击缩放，固定页面缩放比例。
+**其他**
+- **信号与卫星详情**：坐标卡（复制/地图查看/WGS-84 精度年龄徽章）、车速与真北航向仪表、2×3 数据网格、信号链路状态、卫星星图与按星座命名的频段统计（GPS L1/L2/L5、北斗 B1I/B1C/B2a/B2b/B3I、Galileo E1/E5a/E5b/E6、GLONASS G1/G2/G3、QZSS L1/L2/L5/L6、NavIC L5/S）。
+- **NMEA over TCP、开机自启、后台保活（悬浮窗可展开 + 常驻通知）、轨迹记录与回放、固定点注入、应用内自更新、应用内打赏赞赏码**。
+- **主题与动效**：浅色瓷白 / 深色科技 / 跟随系统，横竖屏双栏自适应；Material Motion 风格的按压回弹、切页错峰入场、仪表数值平滑过渡与折叠展开动画。
 
-界面为原生实现，分为连接、卫星、授权、设置、关于五页，底部五等分导航。支持深浅色主题，控件全部由应用自绘，不依赖系统默认外观。
+界面为原生 Android 控件（`android.widget`），5 页底部导航：连接、卫星、授权、设置、关于。
 
-- 入口为 `gpslink/app/src/main/java/top/wxip/gpslink/MainActivity.kt`，负责界面渲染、权限、蓝牙选择与服务调用。
-- 界面布局在 `gpslink/app/src/main/res/layout/`，卡片与控件背景在 `res/drawable/`，配色与主题在 `res/values/` 与 `res/values-night/`。
-- 发送与接收服务沿用现有实现。共享端和接收端均使用此 APK，在连接页选择角色。
-- 布局用 weight 与 ScrollView 自适应，横竖屏切换不重建界面。真机外观、定位共享、地图联动与性能由用户安装后验收。
-- 本地签名密钥在 `gpslink/keys/local-release.jks`，口令配置在被 Git 忽略的 `gpslink/keystore.properties`。后续覆盖升级需沿用该密钥。
-
+- 入口为 `gpslink/app/src/main/java/top/wxip/gpslink/MainActivity.kt`，深度检测独立页为 `DeepTestActivity.kt`，扫码页为 `ScanActivity.kt`。
+- 界面布局在 `gpslink/app/src/main/res/layout/` 与 `layout-land/`，卡片与按钮背景在 `res/drawable/`，配色与主题在 `res/values/` 与 `res/values-night/`。
+- 版本规则：每次只升一个小版本（1.4.1 → 1.4.2 → …），`docs/update-log.txt` 头部版本与 `versionName` 保持一致。
 
 手机 A 采集 GPS → 通过局域网 UDP 发给手机 B → 手机 B 把它注入为**系统模拟位置**。
 B 之后打开高德 / 百度 / Google 地图，会认为自己就在 A 的位置，可以直接导航。
@@ -43,28 +53,40 @@ A 手机（有 GPS）                 Wi-Fi / 热点                 B 手机（
 ```
 gpslink/                            Android 工程（Kotlin，Android Studio 直接打开）
 └── app/src/main/java/top/wxip/gpslink/
-    ├── MainActivity.kt             界面、权限、角色切换、卫星面板
+    ├── MainActivity.kt             主界面（5 页）：渲染、权限、角色切换、蓝牙搜索配对、档案/诊断入口
+    ├── ScanActivity.kt             扫码页（运行时 CAMERA 权限、无摄像头兜底）
+    ├── DeepTestActivity.kt         本机导航能力深度检测独立页
     ├── core/
     │   ├── Protocol.kt             协议常量、蓝牙 UUID、频率档位
-    │   ├── LocationFrame.kt        定位帧 + JSON 编解码 + 转 Location（含 extras）
-    │   ├── SatWire.kt              卫星快照的编解码
+    │   ├── LocationFrame.kt        定位帧 + JSON 编解码 + 转 Location
+    │   ├── PredictionEngine.kt     有界预测、断链桥接、跳变拒绝、残差平滑
+    │   ├── DeviceModel.kt          机型检测与厂商适配（ROM 识别、推荐档案、保活步骤）
+    │   ├── DeviceDiagnostics.kt    环境体检与报告导出
+    │   ├── DeepNavTest.kt          深度检测流程（只读体检 + 4 策略动态移动对照）
+    │   ├── DeepReport.kt           11 节完整检测文本报告
+    │   ├── NetInfo.kt              本机局域网 IPv4、自动发现探测目标（广播+网关）
+    │   ├── SatWire.kt              卫星快照编解码（48 颗、参与解算优先）
     │   ├── SatelliteMonitor.kt     GnssStatus 订阅
-    │   ├── Gnss.kt                 星座 / 频段 / 配色的展示规则
-    │   ├── RateProbe.kt            采样上限实测
-    │   ├── Geo.kt                  球面距离
-    │   ├── NetInfo.kt              本机局域网 IPv4
+    │   ├── Gnss.kt                 星座 / 按星座的频段命名与统计 / 配色
+    │   ├── ConnectCode.kt          连接二维码编解码（含角色）
     │   ├── LinkBus.kt              服务 ↔ 界面 的状态总线
     │   └── Prefs.kt                参数持久化
-    ├── mock/MockLocationEngine.kt  addTestProvider / setTestProviderLocation
-    ├── transport/
-    │   ├── BtSender.kt             蓝牙发送端（RFCOMM 客户端）
-    │   └── BtReceiver.kt           蓝牙接收端（RFCOMM 服务端）
-    ├── ui/SatelliteBarsView.kt     仿 GPS Test 的信号条（自绘 View）
+    ├── mock/
+    │   ├── MockLocationEngine.kt   addTestProvider / setTestProviderLocation + 注入档案
+    │   ├── InjectionProfile.kt     5 种注入档案定义与 provider 映射
+    │   ├── ShizukuHelper.kt        Shizuku 基础封装（shell 执行、location_mode、代授权）
+    │   └── ShizukuOps.kt           Shizuku 自动增强（白名单/分桶/关扫描）与 Shell 兜底
+    ├── transport/                  BtSender / BtReceiver / BleClient / BleServer / BleCodec
+    ├── ui/
+    │   ├── OverlayHud.kt           可展开多行悬浮窗（关闭/详情/打开应用/收起）
+    │   ├── UiFx.kt                 全局交互动效（按压回弹、切页入场、折叠展开、脉冲）
+    │   ├── DashGauges.kt           车速仪表与真北航向罗盘
+    │   ├── SatelliteSkyView.kt     卫星天空图
+    │   └── SatelliteBarsView.kt    卫星信号条
     └── service/
-        ├── SendService.kt          发送端前台服务
-        └── ReceiveService.kt       接收端前台服务
-docs/技术方案.md                    原理、坐标系、授权、性能、合规
-README.md
+        ├── SendService.kt          发送端前台服务（自动发现、回执建链、扫描增强）
+        ├── ReceiveService.kt       接收端前台服务（注入、预测、自动互联、Shizuku 增强）
+        └── BootReceiver.kt         开机自动运行
 ```
 
 ## 相比早期实现的改进
@@ -374,14 +396,12 @@ adb shell dumpsys location | grep -i "satellites"
 
 ## 应用图标
 
-自适应图标（adaptive icon），纯矢量，无位图资源：
+App 所有图标位置统一使用新品牌图标（紫色渐变底 + 白色定位针）：
 
-- **背景**：蓝色渐变 `#4A86F7 → #1B4FC4`
-- **前景**：白色定位针 + 向右上扩散的两道信号弧，含义是「位置 + 广播共享」
-- 定位针中间的圆孔用 `fillType="evenOdd"` 挖空，透出背景色，形成针孔
-- 所有图形都在 108×108 画布的中心 66dp 安全区内，任何厂商的图标蒙版都不会切到
-
-改图标只需要动两个文件：`res/drawable/ic_launcher_background.xml`、`ic_launcher_foreground.xml`。
+- 自适应图标：`mipmap-anydpi-v26/ic_launcher*.xml` = 紫色渐变底图 `ic_launcher_bg_official` + 白色针形前景 `ic_launcher_fg_pin`（同时用于 `monochrome` 主题图标）。
+- 传统 PNG 图标：`mipmap-mdpi` ~ `mipmap-xxxhdpi/ic_launcher.png`（圆角方形）与 `ic_launcher_round.png`（圆形）。
+- 关于页品牌图：`res/drawable-nodpi/ic_app_logo.png`。
+- 通知栏小图标：`res/drawable-*/ic_stat_link.png` 与 `drawable-v21/ic_stat_link.xml`（同一针形剪影）。
 
 ## 后台保活
 

@@ -36,14 +36,14 @@
                 android:gravity="center_vertical"
                 android:orientation="horizontal">
 
+                <!-- 与官网/桌面启动图标一致：官网 icon-192 样式 -->
                 <ImageView
-                    android:layout_width="46dp"
-                    android:layout_height="46dp"
-                    android:background="@drawable/bg_logo"
+                    android:id="@+id/about_logo"
+                    android:layout_width="48dp"
+                    android:layout_height="48dp"
                     android:contentDescription="@string/app_name"
-                    android:padding="10dp"
-                    app:srcCompat="@drawable/ic_link"
-                    app:tint="@color/brand" />
+                    android:scaleType="fitCenter"
+                    app:srcCompat="@drawable/ic_app_logo" />
 
                 <LinearLayout
                     android:layout_width="0dp"

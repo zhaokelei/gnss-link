@@ -15,33 +15,65 @@ Phone A (has GPS)            Wi-Fi / Hotspot            Phone B (no GPS needed)
 
 <p align="right"><a href="./README.md">🇨🇳 中文版</a></p>
 
+## Current Version 1.4.4
+
+Android 4.4 (API 19) and above. Main capabilities:
+
+- **Three transports**: LAN UDP (port 7007), classic Bluetooth RFCOMM, and BLE (can interoperate with iOS).
+- **Seamless auto-connection** on router Wi-Fi, phone hotspots and head-unit hotspots: subnet broadcast + gateway probing (x.x.x.1) + limited broadcast fallback + unicast to remembered peers, probing every 1.2s until linked; remembers last peer on both ends.
+- **QR pairing**: Sender scans receiver (head-unit) QR; QR payload carries role; camera runtime permission requested at scan time; head units without camera hide/grey scan button. QR fixed size fits small car screens.
+- **Bounded prediction & link-loss bridging**: extrapolate up to 1.5s, reject jumps >150m while moving, hold last position for 5s with continued injection; toggles in Settings.
+- **5 injection profiles + device-adaptive Auto**: Auto / GPS-only / Standard GNSS / No-GPS tablet / Fused-priority; Auto detects vendor/ROM/GPS framework (e.g. vivo/iQOO -> GPS-only, no-GPS hardware -> No-GPS tablet profile).
+- **Permissions**: requests location permission proactively on first launch; safe to browse when denied (guidance banner + checklist); collapsible "Before you start" checklist that auto-collapses when all checks pass; role switching locked while running.
+- **Shizuku enhancement switches**: master switch, startup auto-boost (battery whitelist + active standby bucket + mock-location grant + disable WLAN/BT scans with restore on stop), disable system fused location (auto restore), Shell fallback repair when injection repeatedly fails. Status badge distinguishes installed-but-service-stopped.
+- **Environment diagnostics**: 17+ checks + dynamic write self-test, copy/export `.txt` share, optional verbose log (15-minute limit).
+- **Device Navigation Deep Test** (`DeepTestActivity`): standalone screen with 11-step progress & cancel, summary card (native GPS / dynamic fused / mock grant / Shizuku), 4-strategy x 6-step dynamic trajectory comparison, one-tap apply recommended profile, and an **11-section full text report** (device & ROM, PackageManager features, provider slots, permissions & keep-alive, per-slot write tests, GNSS hardware traces, sensors & IMU, installed map apps, live fixes & satellites, dynamic multi-strategy results, Shizuku & vendor advice).
+- **Bluetooth discovery & pairing**: in-app scan for classic BT devices, tap unpaired device to call `createBond()` and auto-select.
+- **All LAN addresses**: lists every usable interface IPv4, copy on tap, paste pairing info from clipboard.
+- **Signal & satellite page**: coordinates (copy/map view/badges), speed & true-north gauges, 2x3 metrics, link status, sky plot, per-constellation band naming & counting (GPS L1/L2/L5, BDS B1I/B1C/B2a/B2b/B3I, Galileo E1/E5a/E5b/E6, GLONASS G1/G2/G3, QZSS, NavIC).
+- **UI & motion**: native `android.widget` UI with 5 bottom tabs (Link / Satellite / Access / Settings / About); Light Porcelain / Dark Tech themes; Material-Motion-style press scale, page entrance stagger, smooth gauge animations, expand/collapse.
+- **Extras**: NMEA over TCP, boot auto-start, keep-alive overlay HUD (expandable with close/open/collapse buttons), track record & playback, fixed-point injection, local loopback self-test, in-app update, reward QR code, unified new brand icon (purple gradient + white location pin) across launcher (adaptive & PNG), About page, and status-bar notification icon.
+
+
 ## Directory Structure
 
 ```
 gpslink/                          Android project (Kotlin, open directly in Android Studio)
 └── app/src/main/java/top/wxip/gpslink/
-    ├── MainActivity.kt           UI, permissions, role switching, satellite panel
+    ├── MainActivity.kt           Main 5-tab UI, permissions, role lock, BT scan/pair, profiles & diagnostics
+    ├── ScanActivity.kt           QR scanner (runtime CAMERA permission, camera-less fallback)
+    ├── DeepTestActivity.kt       Device navigation capability deep test screen
     ├── core/
-    │   ├── Protocol.kt           Protocol constants, Bluetooth UUID, rate presets
-    │   ├── LocationFrame.kt      Location frame + JSON codec + Location conversion (with extras)
-    │   ├── SatWire.kt            Satellite snapshot codec
+    │   ├── Protocol.kt           Protocol constants, BT UUID, rate presets
+    │   ├── LocationFrame.kt      Location frame + JSON codec + Location conversion
+    │   ├── PredictionEngine.kt   Bounded prediction, link-loss bridging, jump rejection, residual smoothing
+    │   ├── DeviceModel.kt        Device model & vendor adaptation (ROM detection, recommended profile, steps)
+    │   ├── DeviceDiagnostics.kt  Environment diagnostics & report export
+    │   ├── DeepNavTest.kt        Deep test flow (read-only checks + 4-strategy dynamic trajectory tests)
+    │   ├── DeepReport.kt         11-section full text report
+    │   ├── NetInfo.kt            Local LAN IPv4 and discovery probe targets (broadcast + gateway)
+    │   ├── SatWire.kt            Satellite snapshot codec (48 max, used-in-fix first)
     │   ├── SatelliteMonitor.kt   GnssStatus subscription
-    │   ├── Gnss.kt               Constellation / band / color display rules
-    │   ├── RateProbe.kt          Sampling cap measurement
-    │   ├── Geo.kt                Spherical distance
-    │   ├── NetInfo.kt            Local IPv4
-    │   ├── LinkBus.kt            Service ↔ UI state bus
+    │   ├── Gnss.kt               Constellation & per-constellation GNSS band naming and rules
+    │   ├── ConnectCode.kt        Connection QR payload codec (with role)
+    │   ├── LinkBus.kt            Service <-> UI state bus
     │   └── Prefs.kt              Parameter persistence
-    ├── mock/MockLocationEngine.kt  addTestProvider / setTestProviderLocation
-    ├── transport/
-    │   ├── BtSender.kt           Bluetooth sender (RFCOMM client)
-    │   └── BtReceiver.kt         Bluetooth receiver (RFCOMM server)
-    ├── ui/SatelliteBarsView.kt   GPS Test–style signal bars (custom View)
+    ├── mock/
+    │   ├── MockLocationEngine.kt addTestProvider / setTestProviderLocation + profiles
+    │   ├── InjectionProfile.kt   5 injection profiles & provider mapping
+    │   ├── ShizukuHelper.kt      Shizuku basics (shell exec, location_mode, mock grant)
+    │   └── ShizukuOps.kt         Shizuku auto-boost and shell fallback
+    ├── transport/                BtSender / BtReceiver / BleClient / BleServer / BleCodec
+    ├── ui/
+    │   ├── OverlayHud.kt         Expandable multi-row overlay HUD (close/details/open/collapse)
+    │   ├── UiFx.kt               Global interaction animations
+    │   ├── DashGauges.kt         Speed gauge & true-north compass
+    │   ├── SatelliteSkyView.kt   Sky plot view
+    │   └── SatelliteBarsView.kt  Signal bars view
     └── service/
-        ├── SendService.kt          Sender foreground service
-        └── ReceiveService.kt       Receiver foreground service
-docs/technical-design.md                  Principles, coordinate systems, permissions, performance, compliance
-README.md
+        ├── SendService.kt        Sender foreground service (auto-discovery, ACK link, boost)
+        ├── ReceiveService.kt     Receiver foreground service (injection, prediction, reconnect, Shizuku)
+        └── BootReceiver.kt       Boot auto-start
 ```
 
 ## Improvements over the Early Implementation

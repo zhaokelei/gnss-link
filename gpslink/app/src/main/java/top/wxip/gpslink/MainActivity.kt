@@ -52,6 +52,7 @@ import top.wxip.gpslink.mock.InjectionProfile
 import top.wxip.gpslink.mock.InjectionProfiles
 import top.wxip.gpslink.mock.MockLocationEngine
 import top.wxip.gpslink.mock.ShizukuHelper
+import top.wxip.gpslink.mock.ShizukuOps
 import top.wxip.gpslink.service.ReceiveService
 import top.wxip.gpslink.service.SendService
 import top.wxip.gpslink.transport.BleServer
@@ -251,7 +252,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                     publishChecks()
                     toast("已重新检测 Shizuku 状态")
                 }
-                "shizuku-repair" -> onShizukuRepair()
+                "shizuku-enabled" -> setShizukuEnabled(data.optBoolean("enabled"))
+                "shizuku-boost" -> setShizukuBoost(data.optBoolean("enabled"))
+                "shizuku-fused" -> setShizukuFusedOff(data.optBoolean("enabled"))
+                "shizuku-fallback" -> setShizukuFallback(data.optBoolean("enabled"))
                 "copy-coord" -> copyCoord()
                 "open-map" -> openInMap()
                 "probe" -> runProbe()
@@ -470,6 +474,13 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         }
         findViewById<Button>(R.id.btn_clear_last_sender)?.setOnClickListener { act("clear-last-sender") }
         findViewById<Button>(R.id.btn_diag_run)?.setOnClickListener { act("diag-run") }
+        findViewById<Button>(R.id.btn_deep_test)?.setOnClickListener {
+            try {
+                startActivity(Intent(this, DeepTestActivity::class.java))
+            } catch (t: Throwable) {
+                toast("无法打开深度检测页：${t.message}")
+            }
+        }
         findViewById<Button>(R.id.btn_diag_copy)?.setOnClickListener { act("diag-copy") }
         findViewById<Button>(R.id.btn_diag_share)?.setOnClickListener { act("diag-share") }
         // 诊断报告可能很长（超过 maxHeight），必须挂滚动方法才能上下翻看
@@ -483,9 +494,20 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<Button>(R.id.btn_open_map)?.setOnClickListener { act("open-map") }
         findViewById<TextView>(R.id.fix_coord)?.setOnClickListener { copyCoord() }
 
-        // 授权页 · Shizuku 刷新与一键增强
+        // 授权页 · Shizuku 刷新与开关组
         findViewById<Button>(R.id.btn_shizuku_refresh)?.setOnClickListener { act("shizuku-refresh") }
-        findViewById<Button>(R.id.btn_shizuku_repair)?.setOnClickListener { act("shizuku-repair") }
+        findViewById<SwitchCompat>(R.id.shizuku_enabled)?.setOnCheckedChangeListener { _, on ->
+            if (!uiBinding) act("shizuku-enabled", JSONObject().put("enabled", on))
+        }
+        findViewById<SwitchCompat>(R.id.shizuku_boost)?.setOnCheckedChangeListener { _, on ->
+            if (!uiBinding) act("shizuku-boost", JSONObject().put("enabled", on))
+        }
+        findViewById<SwitchCompat>(R.id.shizuku_fused_off)?.setOnCheckedChangeListener { _, on ->
+            if (!uiBinding) act("shizuku-fused", JSONObject().put("enabled", on))
+        }
+        findViewById<SwitchCompat>(R.id.shizuku_shell_fallback)?.setOnCheckedChangeListener { _, on ->
+            if (!uiBinding) act("shizuku-fallback", JSONObject().put("enabled", on))
+        }
 
         // 关于页 · 赞赏码展开/收起与放大查看
         findViewById<LinearLayout>(R.id.reward_row)?.setOnClickListener { toggleReward() }
@@ -922,44 +944,6 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         copyText("%.6f, %.6f".format(java.util.Locale.US, s.lat, s.lon))
     }
 
-    /**
-     * Shizuku 一键增强：自动授予模拟位置 AppOp + 加入 Doze 白名单。
-     * 都需要 Shizuku 已授权；结果逐条写日志并刷新界面。
-     */
-    private fun onShizukuRepair() {
-        if (!ShizukuHelper.isAvailable()) {
-            toast("未检测到 Shizuku：请先安装并启动 Shizuku")
-            return
-        }
-        if (!ShizukuHelper.hasPermission()) {
-            ShizukuHelper.requestPermission(SHIZUKU_REQUEST_CODE)
-            toast("请先在 Shizuku 弹窗中允许授权，再回来点一次")
-            return
-        }
-        val pkg = packageName
-        LinkBus.log("Shizuku 增强：正在授权模拟位置并加入后台白名单…")
-        thread {
-            val mock = try { ShizukuHelper.grantMockLocation(pkg) } catch (_: Throwable) { null }
-            val idle = try { ShizukuHelper.whitelistBattery(pkg) } catch (_: Throwable) { null }
-            uiHandler.post {
-                if (isFinishing || isDestroyed) return@post
-                val m = when (mock) {
-                    true -> "模拟位置已授权"
-                    false -> "模拟位置授权失败"
-                    null -> "模拟位置授权未执行"
-                }
-                val b = when (idle) {
-                    true -> "已加入电池白名单"
-                    false -> "加入白名单失败"
-                    null -> "加入白名单未执行"
-                }
-                LinkBus.log("Shizuku 增强结果：$m；$b")
-                toast("Shizuku 增强：$m；$b")
-                publishChecks()
-                refreshShizukuUi()
-            }
-        }
-    }
 
     // ---------------------------------------------------------------- 蓝牙搜索与配对
     /**
@@ -2070,6 +2054,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 keepAlive = d.optBoolean("keepAlive", keepAlive)
                 setSwitch(R.id.keepalive, keepAlive)
                 setSwitch(R.id.diag_log_toggle, d.optBoolean("verboseOn", false))
+                setSwitch(R.id.shizuku_enabled, d.optBoolean("shizukuEnabled", false))
+                setSwitch(R.id.shizuku_boost, d.optBoolean("shizukuBoost", false))
+                setSwitch(R.id.shizuku_fused_off, d.optBoolean("shizukuFusedOff", false))
+                setSwitch(R.id.shizuku_shell_fallback, d.optBoolean("shizukuFallback", false))
                 renderVerboseUi()
                 lastSenderShown = ""
                 renderAutoReconnect(true)
@@ -2352,6 +2340,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             .put("predictEnabled", Prefs.loadPredictEnabled(this))
             .put("bridgeEnabled", Prefs.loadBridgeEnabled(this))
             .put("verboseOn", Prefs.isVerbose(this))
+            .put("shizukuEnabled", Prefs.loadShizukuEnabled(this))
+            .put("shizukuBoost", Prefs.loadShizukuBoost(this))
+            .put("shizukuFusedOff", Prefs.loadShizukuFusedOff(this))
+            .put("shizukuFallback", Prefs.loadShizukuFallback(this))
             .put("package", packageName)
             .put("keepAlive", Prefs.loadKeepAlive(this))
             // 排查车机问题时最需要的一行：报出系统版本，便于区分不同 ROM 的差异
@@ -3304,14 +3296,19 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
      * 注意这里只查 binder 与权限（纯内存/一次 Binder 调用），不执行 shell 命令，
      * 避免在主线程上等一个子进程。
      */
+    /**
+     * Shizuku 区渲染：徽章区分「未安装 / 已安装但服务未启动 / 待授权 / 可启用 / 已启用」，
+     * 子开关只有在服务可用且已授权时才能操作，主开关点击未授权会自动拉起授权。
+     */
     private fun refreshShizukuUi() {
         if (!ready || isDestroyed) return
-        val btn = findViewById<Button>(R.id.btn_shizuku) ?: return
         val state = findViewById<TextView>(R.id.shizuku_state) ?: return
+        val btn = findViewById<Button>(R.id.btn_shizuku)
         val tag = findViewById<TextView>(R.id.shizuku_tag)
+        val installed = ShizukuHelper.isInstalled(this)
         val available = ShizukuHelper.isAvailable()
         val granted = available && ShizukuHelper.hasPermission()
-        val disabled = MockLocationEngine.fusedDisabledByUs
+        val enabled = Prefs.loadShizukuEnabled(this)
 
         fun badge(text: String, colorRes: Int, bgRes: Int) {
             tag?.apply {
@@ -3322,31 +3319,42 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         }
 
         when {
-            !available -> {
-                btn.text = "Shizuku 未安装"
-                state.text = "未检测到 Shizuku 服务。安装并启动 Shizuku 后回到本页即可识别。"
+            !installed && !available -> {
+                btn?.apply { visibility = View.VISIBLE; text = "Shizuku 未安装（去了解）" }
+                state.text = "未检测到 Shizuku。安装并启动 Shizuku 后回到本页点「刷新状态」即可识别。"
                 badge("未安装", R.color.text_secondary, R.drawable.bg_tag_idle)
             }
+            !available -> {
+                btn?.apply { visibility = View.VISIBLE; text = "重新检测" }
+                state.text = "已安装 Shizuku，但服务尚未启动。请先在 Shizuku App 内通过无线调试或电脑 ADB 启动服务，再点「刷新状态」。"
+                badge("已安装但服务未启动", R.color.warn, R.drawable.bg_tag_warn)
+            }
             !granted -> {
-                btn.text = "请求 Shizuku 授权"
-                state.text = "已检测到 Shizuku，尚未授权。点按钮后在弹窗里选「允许」。"
+                btn?.apply { visibility = View.VISIBLE; text = "请求 Shizuku 授权" }
+                state.text = "已检测到 Shizuku 服务，尚未授权。点按钮后在弹窗里选择「允许」。"
                 badge("待授权", R.color.warn, R.drawable.bg_tag_warn)
             }
-            disabled -> {
-                btn.text = "恢复高精度定位"
-                state.text = "融合定位已关闭（location_mode=1）。导航 App 拿不到 Wi-Fi/基站位置，注入点不会被覆盖。"
-                badge("已开启", R.color.ok, R.drawable.bg_tag_ok)
+            enabled -> {
+                btn?.visibility = View.GONE
+                state.text = "已授权并启用：下方开关可控制自动防冻结、关闭融合定位与 Shell 兜底。"
+                badge("已启用", R.color.ok, R.drawable.bg_tag_ok)
             }
             else -> {
-                btn.text = "关闭融合定位"
-                state.text = "已授权。关闭后系统只保留 GPS/传感器定位，退出接收服务时自动恢复。"
-                badge("可增强", R.color.brand, R.drawable.bg_tag)
+                btn?.visibility = View.GONE
+                state.text = "已授权。打开下方「启用 Shizuku 增强」即可使用各增强开关。"
+                badge("可启用", R.color.brand, R.drawable.bg_tag)
             }
         }
-        // 一键增强只在 Shizuku 已授权时可用
-        findViewById<Button>(R.id.btn_shizuku_repair)?.apply {
-            isEnabled = granted
-            alpha = if (granted) 1f else 0.5f
+        val readySub = granted
+        for (id in listOf(R.id.shizuku_boost, R.id.shizuku_fused_off, R.id.shizuku_shell_fallback)) {
+            findViewById<SwitchCompat>(id)?.apply {
+                isEnabled = readySub
+                alpha = if (readySub) 1f else 0.5f
+            }
+        }
+        findViewById<SwitchCompat>(R.id.shizuku_enabled)?.apply {
+            isEnabled = true
+            alpha = 1f
         }
     }
 
@@ -3354,11 +3362,18 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
      * Shizuku 按钮的唯一入口：未安装→引导安装，未授权→申请，已授权→切换 location_mode。
      * 执行 shell 命令必须离开主线程（要跨进程等子进程退出），结果回到主线程再刷 UI。
      */
+    /**
+     * Shizuku 主按钮：未安装→引导安装；已安装未启动服务→提示启动；未授权→请求授权；已授权→提示使用下方开关。
+     */
     private fun onShizukuClick() {
         if (!ShizukuHelper.isAvailable()) {
-            LinkBus.log("未检测到 Shizuku，无法关闭融合定位")
-            toast("请先安装并启动 Shizuku，授权后再回来")
-            openExternalUrl("https://shizuku.rikka.app/")
+            if (ShizukuHelper.isInstalled(this)) {
+                toast("Shizuku 服务未启动：请先在 Shizuku App 内启动服务，再点「刷新状态」")
+            } else {
+                LinkBus.log("未检测到 Shizuku，无法启用增强")
+                toast("请先安装并启动 Shizuku，授权后再回来")
+                openExternalUrl("https://shizuku.rikka.app/")
+            }
             return
         }
         if (!ShizukuHelper.hasPermission()) {
@@ -3367,38 +3382,138 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             toast("请在 Shizuku 弹窗中允许授权")
             return
         }
-        val disable = !MockLocationEngine.fusedDisabledByUs
-        LinkBus.log(if (disable) "正在用 Shizuku 关闭系统融合定位…" else "正在恢复系统高精度定位…")
+        refreshShizukuUi()
+        toast("Shizuku 已授权，可用下方开关启用各项增强")
+    }
+
+    // ---------------------------------------------------------------- Shizuku 增强开关
+    /** 授权可用才允许打开增强开关；不可用时引导启动服务或授权 */
+    private fun ensureShizukuReady(): Boolean {
+        if (!ShizukuHelper.isAvailable()) {
+            toast("未检测到 Shizuku 服务：请先安装并启动 Shizuku")
+            return false
+        }
+        if (!ShizukuHelper.hasPermission()) {
+            ShizukuHelper.requestPermission(SHIZUKU_REQUEST_CODE)
+            toast("请先在 Shizuku 弹窗中允许授权，再打开该开关")
+            return false
+        }
+        return true
+    }
+
+    private fun revertSwitch(id: Int, value: Boolean) {
+        uiBinding = true
+        try {
+            setSwitch(id, value)
+        } finally {
+            uiBinding = false
+        }
+    }
+
+    private fun setShizukuEnabled(on: Boolean) {
+        Prefs.saveShizukuEnabled(this, on)
+        LinkBus.log(if (on) "已开启 Shizuku 增强" else "已关闭 Shizuku 增强")
+        if (on && !ensureShizukuReady()) {
+            refreshShizukuUi()
+            return
+        }
+        if (!on) {
+            thread {
+                try {
+                    if (MockLocationEngine.fusedDisabledByUs) engine.restoreFusedLocationViaShizuku()
+                    val msg = ShizukuOps.restoreScans(this)
+                    if (msg.isNotBlank()) LinkBus.log(msg)
+                } catch (_: Throwable) {
+                }
+                uiHandler.post {
+                    if (!isFinishing && !isDestroyed) {
+                        refreshShizukuUi()
+                        publishChecks()
+                    }
+                }
+            }
+        }
+        refreshShizukuUi()
+    }
+
+    private fun setShizukuBoost(on: Boolean) {
+        if (on && !ensureShizukuReady()) {
+            revertSwitch(R.id.shizuku_boost, false)
+            return
+        }
+        Prefs.saveShizukuBoost(this, on)
+        if (!on) {
+            LinkBus.log("已关闭启动自动增强")
+            thread {
+                val msg = ShizukuOps.restoreScans(this)
+                if (msg.isNotBlank()) LinkBus.log(msg)
+            }
+            refreshShizukuUi()
+            return
+        }
+        thread {
+            val msg = try {
+                ShizukuOps.applyStartupBoost(this)
+            } catch (t: Throwable) {
+                "自动增强失败：${t.message}"
+            }
+            LinkBus.log("Shizuku 自动增强：$msg")
+            uiHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                toast("自动增强已应用：$msg")
+                refreshShizukuUi()
+            }
+        }
+    }
+
+    private fun setShizukuFusedOff(on: Boolean) {
+        if (on && !ensureShizukuReady()) {
+            revertSwitch(R.id.shizuku_fused_off, false)
+            return
+        }
+        Prefs.saveShizukuFusedOff(this, on)
         thread {
             val ok = try {
-                if (disable) engine.disableFusedLocationViaShizuku()
-                else engine.restoreFusedLocationViaShizuku()
-            } catch (t: Throwable) {
-                LinkBus.log("Shizuku 命令异常：${t.message}")
+                if (on) engine.disableFusedLocationViaShizuku() else engine.restoreFusedLocationViaShizuku()
+            } catch (_: Throwable) {
                 null
             }
             uiHandler.post {
                 if (isFinishing || isDestroyed) return@post
                 when (ok) {
-                    null -> {
-                        LinkBus.log("Shizuku 命令未执行：${ShizukuHelper.lastError ?: "服务不可用或未授权"}")
-                        toast("Shizuku 不可用，操作未执行")
+                    true -> {
+                        val msg = if (on) "已关闭系统融合定位（location_mode=1，仅 GPS/传感器）"
+                        else "已恢复系统高精度定位（location_mode=3）"
+                        LinkBus.log(msg)
+                        toast(if (on) "已关闭融合定位" else "已恢复高精度定位")
                     }
                     false -> {
+                        Prefs.saveShizukuFusedOff(this, !on)
+                        revertSwitch(R.id.shizuku_fused_off, !on)
                         LinkBus.log("Shizuku 命令被拒绝：${ShizukuHelper.lastError ?: "退出码非 0"}")
                         toast("执行失败，请确认 Shizuku 仍在运行")
                     }
-                    true -> {
-                        LinkBus.log(
-                            if (disable) "已关闭融合定位（location_mode=1，仅 GPS/传感器）"
-                            else "已恢复高精度定位（location_mode=3）"
-                        )
-                        toast(if (disable) "已关闭融合定位" else "已恢复高精度定位")
+                    null -> {
+                        Prefs.saveShizukuFusedOff(this, !on)
+                        revertSwitch(R.id.shizuku_fused_off, !on)
+                        LinkBus.log("Shizuku 命令未执行：${ShizukuHelper.lastError ?: "服务不可用或未授权"}")
+                        toast("Shizuku 不可用，操作未执行")
                     }
                 }
                 refreshShizukuUi()
+                publishChecks()
             }
         }
+    }
+
+    private fun setShizukuFallback(on: Boolean) {
+        if (on && !ensureShizukuReady()) {
+            revertSwitch(R.id.shizuku_shell_fallback, false)
+            return
+        }
+        Prefs.saveShizukuFallback(this, on)
+        LinkBus.log(if (on) "已开启 Shell 通道兜底" else "已关闭 Shell 通道兜底")
+        refreshShizukuUi()
     }
 
     /** Android 10 起「始终允许」必须由用户在设置页手动开启，无法用运行时弹窗申请 */

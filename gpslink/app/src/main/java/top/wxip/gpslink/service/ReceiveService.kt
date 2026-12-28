@@ -40,6 +40,8 @@ import top.wxip.gpslink.core.TrackRecorder
 import top.wxip.gpslink.mock.InjectionProfile
 import top.wxip.gpslink.mock.InjectionProfiles
 import top.wxip.gpslink.mock.MockLocationEngine
+import top.wxip.gpslink.mock.ShizukuHelper
+import top.wxip.gpslink.mock.ShizukuOps
 import top.wxip.gpslink.transport.BleServer
 import top.wxip.gpslink.transport.BtReceiver
 import java.io.File
@@ -47,6 +49,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.SocketTimeoutException
+import kotlin.concurrent.thread
 
 /**
  * 接收端（手机 B）：监听 UDP，把收到的坐标注入为模拟位置。
@@ -411,6 +414,8 @@ class ReceiveService : Service() {
         // 这里统一前置拦截：写日志并安静退出，而不是崩溃
         if (!guardLocation()) return START_NOT_STICKY
         if (!startAsForeground()) return START_NOT_STICKY
+        // Shizuku 增强：启动时自动防冻结/关扫描/关闭融合定位（仅总开关打开且已授权时生效）
+        applyShizukuOnStart()
 
         if (!running) {
             // 先把模拟位置准备好，失败就直接停，不浪费用户时间
@@ -449,6 +454,27 @@ class ReceiveService : Service() {
             stopSelf()
         }
         return ok
+    }
+
+    /** Shizuku 增强：总开关打开且已授权时，启动自动应用防冻结 / 关扫描 / 关闭融合定位 */
+    private fun applyShizukuOnStart() {
+        if (!Prefs.loadShizukuEnabled(this)) return
+        if (!ShizukuHelper.isAvailable() || !ShizukuHelper.hasPermission()) return
+        val boost = Prefs.loadShizukuBoost(this)
+        val fused = Prefs.loadShizukuFusedOff(this)
+        if (!boost && !fused) return
+        thread {
+            try {
+                if (boost) {
+                    LinkBus.log("Shizuku 自动增强：" + ShizukuOps.applyStartupBoost(this))
+                }
+                if (fused && engine.disableFusedLocationViaShizuku() == true) {
+                    LinkBus.log("Shizuku：已关闭系统融合定位（location_mode=1，仅 GPS/传感器）")
+                }
+            } catch (t: Throwable) {
+                LinkBus.log("Shizuku 自动增强异常：${t.message}")
+            }
+        }
     }
 
     /** 运行中切换注入档案：清掉旧 provider 后按新档案重新注册 */
@@ -934,6 +960,7 @@ class ReceiveService : Service() {
             LinkBus.log("接收端启动（蓝牙 RFCOMM）：房间码 $sid，等待发送端连接")
         } else {
             LinkBus.log("接收端启动（局域网）：监听 0.0.0.0:$port，房间码 $sid，本机 $ip")
+            LinkBus.log("自动互联：广播 + 网关直探 + 上次发送端单播，正在自动搜索发送端…")
         }
         if (fixedPlace != null) LinkBus.log("固定点仍在注入，暂停接收发送端数据；取消固定点后自动恢复")
 
@@ -1193,6 +1220,11 @@ class ReceiveService : Service() {
                     lastRebuildAt = now
                     LinkBus.log("模拟位置被系统回收，正在尝试重建 provider")
                     try {
+                        // Shell 通道兜底：普通注入连续失败且开启增强时，先用 Shizuku 修复授权与定位模式
+                        if (Prefs.loadShizukuEnabled(this) && Prefs.loadShizukuFallback(this)) {
+                            val fb = ShizukuOps.shellFallbackRepair(this)
+                            if (fb.isNotBlank()) LinkBus.log(fb)
+                        }
                         engine.prepare(InjectionProfiles.load(this))
                         // 重建后允许同一条失败信息再次记录，便于后续排查
                         lastError = ""
@@ -1261,6 +1293,12 @@ class ReceiveService : Service() {
                     }
                 )
             }
+        } catch (_: Throwable) {
+        }
+        // Shizuku 增强：恢复启动时关闭的 WLAN/蓝牙扫描开关
+        try {
+            val scanMsg = ShizukuOps.restoreScans(this)
+            if (scanMsg.isNotBlank()) LinkBus.log(scanMsg)
         } catch (_: Throwable) {
         }
         lastFrame = null
@@ -1431,8 +1469,8 @@ class ReceiveService : Service() {
                         }
                     }
                 }
-                // 还没找到发送端时 1.5 秒一轮（更快建链），找到后停止广播省电
-                h.postDelayed(this, 1500)
+                // 还没找到发送端时 1.2 秒一轮（更快建链），找到后停止广播省电
+                h.postDelayed(this, 1200)
             }
         }
         h.postDelayed(step, 300)
@@ -1676,23 +1714,11 @@ class ReceiveService : Service() {
     }
 
     /** 子网定向广播优先于全网广播：手机同时开着蜂窝时，全网广播可能从移动网络漏出去 */
-    private fun localBroadcasts(): List<InetAddress> {
-        val out = LinkedHashSet<InetAddress>()
-        try {
-            for (nif in java.net.NetworkInterface.getNetworkInterfaces()) {
-                if (!nif.isUp || nif.isLoopback) continue
-                for (ia in nif.interfaceAddresses) {
-                    ia.broadcast?.let { out.add(it) }
-                }
-            }
-        } catch (_: Throwable) {
-        }
-        try {
-            out.add(InetAddress.getByName("255.255.255.255"))
-        } catch (_: Throwable) {
-        }
-        return out.toList()
-    }
+    /**
+     * 自动发现目标：子网广播 + 网关直探（手机/车机热点主机）+ 全网广播兜底，
+     * 由 NetInfo.probeTargets 统一计算，已排除蜂窝网卡。
+     */
+    private fun localBroadcasts(): List<InetAddress> = NetInfo.probeTargets()
 
     /** 主动发给发送端（心跳用），蓝牙和 UDP 都能走 */
     private fun sendToPeer(body: JSONObject): Boolean {

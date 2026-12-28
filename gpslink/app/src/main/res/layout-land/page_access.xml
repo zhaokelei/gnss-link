@@ -270,7 +270,7 @@
                         android:layout_width="0dp"
                         android:layout_height="wrap_content"
                         android:layout_weight="1"
-                        android:text="Shizuku 增强（可选）" />
+                        android:text="Shizuku 增强（可选 · 专治后台冻结）" />
 
                     <TextView
                         android:id="@+id/shizuku_tag"
@@ -290,7 +290,7 @@
                     style="@style/GnssHint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="用 Shizuku 可关闭系统融合定位、代授权模拟位置与加入后台白名单；需已安装 Shizuku 并授权。" />
+                    android:text="用 Shizuku 可关闭系统融合定位、代授权模拟位置、加入电池白名单与关闭扫描干扰；需已安装 Shizuku 并授权。" />
 
                 <TextView
                     android:id="@+id/shizuku_state"
@@ -329,21 +329,161 @@
                     android:layout_marginTop="10dp"
                     android:text="检测中…" />
 
-                <android.widget.Button
-                    android:id="@+id/btn_shizuku_repair"
-                    style="@style/GnssBtn"
-                    android:layout_width="match_parent"
-                    android:layout_height="@dimen/touch_min"
-                    android:layout_marginTop="8dp"
-                    android:enabled="false"
-                    android:text="一键增强：授权模拟位置 + 后台白名单" />
+
+                <LinearLayout
+                    style="@style/GnssSectionRow"
+                    android:layout_marginTop="10dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="启用 Shizuku 增强"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            style="@style/GnssHint"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="允许接收端调用 Shizuku 提升稳定性与诊断能力" />
+                    </LinearLayout>
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/shizuku_enabled"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="10dp"
+                        android:minHeight="@dimen/touch_min"
+                        android:minWidth="@dimen/touch_min"
+                        android:thumb="@drawable/switch_thumb"
+                        android:track="@drawable/switch_track" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/GnssSectionRow"
+                    android:layout_marginTop="10dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="启动时自动防冻结与关扫描干扰"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            style="@style/GnssHint"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="自动加白名单、设 active 分桶、授模拟位置、关闭 WLAN/蓝牙扫描；停止后恢复" />
+                    </LinearLayout>
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/shizuku_boost"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="10dp"
+                        android:minHeight="@dimen/touch_min"
+                        android:minWidth="@dimen/touch_min"
+                        android:thumb="@drawable/switch_thumb"
+                        android:track="@drawable/switch_track" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/GnssSectionRow"
+                    android:layout_marginTop="10dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="关闭系统融合定位"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            style="@style/GnssHint"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="接收时把定位模式设为仅 GPS/传感器，避免 Wi-Fi/基站位置覆盖注入点；停止后自动恢复" />
+                    </LinearLayout>
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/shizuku_fused_off"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="10dp"
+                        android:minHeight="@dimen/touch_min"
+                        android:minWidth="@dimen/touch_min"
+                        android:thumb="@drawable/switch_thumb"
+                        android:track="@drawable/switch_track" />
+                </LinearLayout>
+
+                <LinearLayout
+                    style="@style/GnssSectionRow"
+                    android:layout_marginTop="10dp">
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:text="Shell 通道兜底"
+                            android:textColor="@color/text_primary"
+                            android:textSize="14sp"
+                            android:textStyle="bold" />
+
+                        <TextView
+                            style="@style/GnssHint"
+                            android:layout_width="match_parent"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="当普通注入连续失败时，用 Shizuku 重新授权并修复注入通道" />
+                    </LinearLayout>
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/shizuku_shell_fallback"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="10dp"
+                        android:minHeight="@dimen/touch_min"
+                        android:minWidth="@dimen/touch_min"
+                        android:thumb="@drawable/switch_thumb"
+                        android:track="@drawable/switch_track" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/shizuku_boundary"
                     style="@style/GnssHint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="边界说明：Shizuku（ADB Shell）可关闭系统融合定位、代授权模拟位置、加入电池白名单并查看系统定位模式；但不能抹除 Root 级的 isMock 标记，也不能伪造底层硬件卫星。" />
+                    android:text="边界说明：Shizuku（ADB Shell）可关闭系统融合定位、代授权模拟位置、加入电池白名单并关闭扫描干扰；但不能抹除 Root 级的 isMock 标记，也不能伪造底层硬件卫星。" />
             </LinearLayout>
 
         </LinearLayout>

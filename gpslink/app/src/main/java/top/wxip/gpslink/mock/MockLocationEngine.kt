@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Process
 import android.provider.Settings
 import android.util.Log
+import top.wxip.gpslink.core.DeviceModel
 import top.wxip.gpslink.core.LocationFrame
 import top.wxip.gpslink.core.SatStats
 
@@ -301,7 +302,23 @@ class MockLocationEngine(private val context: Context) {
         } catch (_: Throwable) {
             true
         }
-        val providers = InjectionProfiles.providersFor(requested, Build.VERSION.SDK_INT, hasGps)
+        // 智能适配：先识别机型和 GPS 框架，再按厂商适配策略决定 provider 组合
+        // （vivo/iQOO → 纯 GPS 透传；无 GPS 硬件 → 无 GPS 平板兼容；其余按系统能力自适应）
+        val providers = if (requested == InjectionProfile.AUTO) {
+            val model = try { DeviceModel.detect(context) } catch (_: Throwable) { null }
+            when (model?.recommendedProfile) {
+                InjectionProfile.NO_GNSS_COMPAT ->
+                    InjectionProfiles.providersFor(InjectionProfile.NO_GNSS_COMPAT, Build.VERSION.SDK_INT, hasGps)
+                InjectionProfile.GPS_ONLY ->
+                    InjectionProfiles.providersFor(InjectionProfile.GPS_ONLY, Build.VERSION.SDK_INT, hasGps)
+                InjectionProfile.STANDARD_GNSS ->
+                    InjectionProfiles.providersFor(InjectionProfile.STANDARD_GNSS, Build.VERSION.SDK_INT, hasGps)
+                else -> InjectionProfiles.providersFor(InjectionProfile.AUTO, Build.VERSION.SDK_INT, hasGps)
+            }
+        } else {
+            InjectionProfiles.providersFor(requested, Build.VERSION.SDK_INT, hasGps)
+        }
+        Log.i(TAG, "providers for $requested = $providers")
 
         active.clear()
         registerProviders(providers)
