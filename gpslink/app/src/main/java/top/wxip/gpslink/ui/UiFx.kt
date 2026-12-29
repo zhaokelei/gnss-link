@@ -1,6 +1,7 @@
 package top.wxip.gpslink.ui
 
 import android.animation.Animator
+import android.os.Build
 import android.animation.AnimatorListenerAdapter
 import android.animation.ValueAnimator
 import android.view.MotionEvent
@@ -26,6 +27,22 @@ object UiFx {
     private val bound = WeakHashMap<View, Boolean>()
 
     private fun dp(v: View, value: Float): Float = value * v.resources.displayMetrics.density
+
+    /**
+     * Android 4.4（API 19）框架缺陷规避：TextUtils.ellipsize 在单行可用宽度小于省略号宽度时
+     * 会写越界内部 char 数组（ArrayIndexOutOfBoundsException），导致布局初次测量/横屏启动直接闪退。
+     * 这里在 API < 21 时统一清掉 ellipsize，仅保留 singleLine / maxLines（超长时边界裁剪），
+     * 不影响原文内容与复制功能；Android 5.0 及以上保持原生省略号效果不变。
+     */
+    fun protectKitKatFromEllipsize(root: View?) {
+        if (root == null || Build.VERSION.SDK_INT >= 21) return
+        if (root is TextView && root.ellipsize != null) {
+            root.ellipsize = null
+        }
+        if (root is ViewGroup) {
+            for (i in 0 until root.childCount) protectKitKatFromEllipsize(root.getChildAt(i))
+        }
+    }
 
     /**
      * 给整棵视图树里的按钮与可点击文本挂上「按下缩小回弹」反馈。

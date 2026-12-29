@@ -1,7 +1,7 @@
 # GNSS Link 交接文档
 
 > 面向接手的开发者 / AI。读完这份文档应该能独立完成：改功能、编译、发版、排查线上问题。
-> 最后更新：2026-11-29，对应 v1.3.9（versionCode 27）。
+> 最后更新：2026-12-29，对应 v1.4.6（versionCode 44）。
 
 ---
 
@@ -18,7 +18,7 @@
 
 | 项 | 值 |
 | --- | --- |
-| 版本 | `versionName 1.3.9` / `versionCode 27` |
+| 版本 | `versionName 1.4.6` / `versionCode 44` |
 | 分支 | `main`（唯一主分支，CI 只跟 push 到 main） |
 | minSdk / targetSdk / compileSdk | 19 / 34 / 34 |
 | 构建产物 | `gnss-link-universal.apk` 约 5.24 MB |
@@ -424,5 +424,5 @@ curl -s -x http://127.0.0.1:10999 -H "Authorization: token $PAT" \
 
 - **每次发版只升一个小版本**：`1.4.0 → 1.4.1 → 1.4.2 …`（versionCode 同步 +1），不要跨小版本跳号。
 - `docs/update-log.txt` 头部「最新版本 / 安装包」必须与 `gpslink/app/build.gradle.kts` 的 versionName 同步，否则 CI 会告警、车机端收不到更新提示。
-- 当前状态：**v1.4.1、v1.4.2、v1.4.3 均已发布（最新 Release v1.4.3）；v1.4.4（versionCode 42）已在本地完成合并按钮/日志折叠滚动/房间码自动对齐/图标统一等改动，待 push 发布**。
+- 当前状态：**v1.4.1 ~ v1.4.5 均已发布（最新 Release v1.4.5）；v1.4.6（versionCode 44）在本地完成横竖屏闪退修复（日志高度 coerceIn 空区间 + Android 4.4 TextUtils.ellipsize 越界全局防护）、首页后台保活步骤三态修正、首次启动一次性申请定位/通知并引导悬浮窗，待确认 push 发布**。
 - 竞品对照与模拟器限制说明：本机未启用 Windows Hypervisor Platform，x86_64 模拟器镜像无法启动（已清理下载的镜像），目标 APK 的交互流程由反编译文案 + 全部截图还原。

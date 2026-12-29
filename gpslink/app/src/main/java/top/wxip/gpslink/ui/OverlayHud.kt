@@ -370,7 +370,7 @@ object OverlayHud {
             typeface = Typeface.DEFAULT_BOLD
             includeFontPadding = false
             maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
+            if (Build.VERSION.SDK_INT >= 21) ellipsize = TextUtils.TruncateAt.END
             // 固定点名字可能很长：限宽省略，同时保证胶囊最宽约 211dp，不超过下方 220dp 的详情卡，
             // 这样展开后胶囊不会被详情卡反超宽度而左右乱跳
             maxWidth = dp(ctx, 126f)
@@ -503,7 +503,7 @@ object OverlayHud {
         typeface = Typeface.MONOSPACE
         includeFontPadding = false
         maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
+        if (Build.VERSION.SDK_INT >= 21) ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_VERTICAL
         text = DASH
     }
@@ -513,7 +513,7 @@ object OverlayHud {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f)
         includeFontPadding = false
         maxLines = 1
-        ellipsize = TextUtils.TruncateAt.END
+        if (Build.VERSION.SDK_INT >= 21) ellipsize = TextUtils.TruncateAt.END
         gravity = Gravity.CENTER_HORIZONTAL
         text = HINT_TEXT
     }

@@ -48,6 +48,7 @@ class DeepTestActivity : AppCompatActivity() {
         delegate.localNightMode = nightModeOf(Prefs.loadTheme(this))
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_deep_test)
+        top.wxip.gpslink.ui.UiFx.protectKitKatFromEllipsize(window.decorView)
 
         findViewById<TextView>(R.id.deep_back)?.setOnClickListener { finish() }
         findViewById<Button>(R.id.btn_deep_cancel)?.setOnClickListener {

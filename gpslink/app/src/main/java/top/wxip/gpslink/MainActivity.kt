@@ -113,6 +113,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             publishChecks()
             renderPermissionBanner()
         }
+        // 运行时权限结果回来后，若悬浮窗权限未授予，继续引导用户去开启悬浮窗
+        maybePromptOverlayPermission()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -124,8 +126,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         keepAlive = Prefs.loadKeepAlive(this)
         btMac = Prefs.loadBtMac(this)
         // 原生界面：布局由 res/layout 提供，所有状态通过 render() 直接写控件
-        setContentView(R.layout.activity_main)
         applyOrientation(Prefs.loadOrientation(this))
+        setContentView(R.layout.activity_main)
         uiRole = savedInstanceState?.getString(KEY_ROLE) ?: uiRole
         bindUi()
         buildProfileList()
@@ -349,6 +351,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     }
 
     private fun bindUi() {
+        // Android 4.4 单行 ellipsize 窄宽越界闪退防护（每次布局加载/横竖屏重排都会走这里）
+        UiFx.protectKitKatFromEllipsize(findViewById(android.R.id.content))
         // 底部导航
         mapOf(
             "link" to R.id.dock_link,
@@ -467,7 +471,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<Button>(R.id.perm_banner_btn)?.setOnClickListener { onPermissionBannerClick() }
         findViewById<Button>(R.id.step_perm_btn)?.setOnClickListener { onPermissionBannerClick() }
         findViewById<Button>(R.id.step_mock_btn)?.setOnClickListener { act("mock") }
-        findViewById<Button>(R.id.step_keep_btn)?.setOnClickListener { showPage("access") }
+        findViewById<Button>(R.id.step_keep_btn)?.setOnClickListener { onKeepAliveStepClick() }
         findViewById<LinearLayout>(R.id.step_header)?.setOnClickListener { toggleStepCard() }
         findViewById<LinearLayout>(R.id.step_header)?.let { UiFx.attachPress(it) }
 
@@ -1265,10 +1269,19 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     private fun applyLogBoxHeight() {
         val tv = findViewById<TextView>(R.id.logs) ?: return
         val dm = resources.displayMetrics
-        val collapsedPx = (140f * dm.density).toInt()
-            .coerceIn((96f * dm.density).toInt(), (dm.heightPixels * 0.22f).toInt())
-        val expandedPx = (340f * dm.density).toInt()
-            .coerceIn(collapsedPx, (dm.heightPixels * 0.42f).toInt())
+        // 横屏矮屏（如屏高 360dp）下上限可能小于常规最小值，不能用 coerceIn(min, max) 硬夹，
+        // 之前因此抛 IllegalArgumentException(Cannot coerce value to an empty range) 导致横屏闪退。
+        // 这里全部用 minOf/maxOf 保证任何屏幕比例都有合法正值且单调。
+        val h = dm.heightPixels.coerceAtLeast(1)
+        val density = dm.density
+        val collapsedPx = minOf(
+            (140f * density).toInt(),
+            maxOf((64f * density).toInt(), (h * 0.20f).toInt())
+        )
+        val expandedPx = maxOf(
+            collapsedPx,
+            minOf((320f * density).toInt(), maxOf((120f * density).toInt(), (h * 0.38f).toInt()))
+        )
         val target = if (logExpanded) expandedPx else collapsedPx
         if (tv.layoutParams.height != target) {
             tv.layoutParams = tv.layoutParams.apply { height = target }
@@ -1407,27 +1420,72 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
      * 改为由首页的权限引导条 + 待办步骤按需再次申请。Android 6.0 以下定位权限
      * 是安装时授予，不会走到这里。
      */
+    /**
+     * 首次打开一次性把需要的权限申请到位：
+     *  1) 先弹系统运行时权限框：精确定位 + 粗略定位（Android 13+ 一并申请通知权限，用于保活通知）；
+     *  2) 权限弹窗回来后（permLauncher 回调）或本就有定位权限时，若悬浮窗权限未授予，再弹说明引导去系统页开启悬浮窗。
+     *
+     * 只主动引导一轮（Prefs 记标记）：之后不每次启动打扰，缺权限时由首页引导条提醒。
+     */
     private fun maybeRequestLocationOnFirstLaunch() {
         renderPermissionBanner()
-        if (hasLocationPermission()) {
+        val firstLocation = !Prefs.wasLocationAsked(this)
+        if (firstLocation) {
             Prefs.setLocationAsked(this, true)
+            window.decorView.post {
+                if (isFinishing || isDestroyed) return@post
+                val list = ArrayList<String>()
+                if (!hasLocationPermission()) {
+                    list.add(Manifest.permission.ACCESS_FINE_LOCATION)
+                    list.add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    list.add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                if (list.isNotEmpty()) {
+                    pendingAction = null
+                    permLauncher.launch(list.toTypedArray())
+                } else {
+                    // 定位已具备（例如安装时授予），直接走悬浮窗引导
+                    maybePromptOverlayPermission()
+                }
+            }
             return
         }
-        if (Prefs.wasLocationAsked(this)) return
-        Prefs.setLocationAsked(this, true)
-        // 等首帧绘制完再弹系统授权框，避免冷启动时和窗口创建抢时序
-        window.decorView.post {
-            if (isFinishing || isDestroyed) return@post
-            if (!hasLocationPermission()) {
-                pendingAction = null
-                permLauncher.launch(
-                    arrayOf(
-                        Manifest.permission.ACCESS_FINE_LOCATION,
-                        Manifest.permission.ACCESS_COARSE_LOCATION
-                    )
-                )
-            }
+        // 非首次：若之前已引导过悬浮窗但用户没开，也不再反复弹窗，只更新引导条
+        renderPermissionBanner()
+    }
+
+    /** 首次/引导链里提示用户授予悬浮窗权限（悬浮窗权限不能用运行时弹窗授予，必须跳系统设置页） */
+    private fun maybePromptOverlayPermission() {
+        renderPermissionBanner()
+        if (OverlayHud.canDraw(this) || Prefs.wasOverlayAsked(this)) return
+        if (isFinishing || isDestroyed) return
+        Prefs.setOverlayAsked(this, true)
+        try {
+            AlertDialog.Builder(this)
+                .setTitle("开启悬浮窗保活权限")
+                .setMessage("定位和通知权限已处理。为了退到后台后仍能持续定位并显示保活悬浮窗，还需要开启「显示在其他应用上层」（悬浮窗）权限。\n\n点「去开启」跳转到系统设置，找到本应用并允许即可。")
+                .setPositiveButton("去开启") { _, _ ->
+                    try {
+                        requestOverlayPermission()
+                    } catch (_: Throwable) {
+                        toast("请在系统设置 → 应用 → 特殊权限里允许悬浮窗")
+                    }
+                }
+                .setNegativeButton("暂不开启", null)
+                .show()
+        } catch (t: Throwable) {
+            // 弹窗失败兜底：只通过顶部引导条提示，不影响使用
+            Log.w(TAG, "overlay prompt dialog failed", t)
         }
+    }
+
+    /** 悬浮窗权限引导说明（供测试或内部直接调用跳系统页） */
+    private fun openOverlaySettings() {
+        requestOverlayPermission()
     }
 
     /** 用户点了「不再询问 / 禁止」：系统不会再弹框，只能引导去应用设置里手动开启 */
@@ -1439,24 +1497,30 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             )
 
     private fun onPermissionBannerClick() {
-        if (hasLocationPermission()) {
-            publishChecks()
+        if (!hasLocationPermission()) {
+            if (locationPermanentlyDenied()) {
+                toast("请在应用设置 → 权限 → 位置信息里选择「允许」")
+                openAppSettings()
+            } else {
+                withPermission { publishChecks() }
+            }
             return
         }
-        if (locationPermanentlyDenied()) {
-            toast("请在应用设置 → 权限 → 位置信息里选择「允许」")
-            openAppSettings()
-        } else {
-            withPermission { publishChecks() }
+        // 定位已具备但悬浮窗未授予：引导去开启悬浮窗
+        if (!OverlayHud.canDraw(this)) {
+            Prefs.setOverlayAsked(this, true)
+            requestOverlayPermission()
+            return
         }
+        publishChecks()
     }
 
-    /** 首页权限引导条：未授权时显示，授权后自动消失；不阻塞任何页面渲染 */
+    /** 首页权限引导条：缺定位权限时显示；定位已具备后不常挂横幅，悬浮窗改由首次弹窗与待办步骤引导 */
     private fun renderPermissionBanner() {
         val banner = findViewById<LinearLayout>(R.id.perm_banner) ?: return
-        val ok = hasLocationPermission()
-        banner.visibility = if (ok) View.GONE else View.VISIBLE
-        if (ok) return
+        val locOk = hasLocationPermission()
+        banner.visibility = if (locOk) View.GONE else View.VISIBLE
+        if (locOk) return
         val permanent = locationPermanentlyDenied()
         findViewById<TextView>(R.id.perm_banner_text)?.text = if (permanent)
             "定位权限已被系统禁止弹窗：可浏览界面，但共享和接收都需要它。请点右侧到应用设置里开启。"
@@ -1465,11 +1529,20 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<Button>(R.id.perm_banner_btn)?.text = if (permanent) "去设置" else "授权"
     }
 
-    /** 「开始前检查」三行待办：定位权限 / 模拟位置授权 / 后台保活（可选） */
+    /** 保活所需的后台权限是否已就绪：电池优化白名单 + 后台定位（低版本无此两项要求时恒就绪） */
+    private fun keepPermissionsReady(): Boolean =
+        isIgnoringBattery() && hasBackgroundLocation()
+
+    /**
+     * 「开始前检查」三行：
+     *  1 定位权限、2 模拟位置授权（接收端必需）为必选项；3 后台保活为可选项。
+     *  折叠与「还差 N 项」只看必选项：权限给齐后不再因保活开关没开而卡住折叠或显示「去开启」。
+     */
     private fun renderStepCard() {
         val receiver = uiRole == "receiver"
         val permOk = hasLocationPermission()
         val mockOk = engine.isSelectedAsMockApp()
+        val envOk = keepPermissionsReady()
         renderStep(
             R.id.step_perm_dot, R.id.step_perm_hint, R.id.step_perm_btn,
             ok = permOk, optional = false, number = "1",
@@ -1486,56 +1559,81 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 else -> "仅接收端必需；只做发送端可跳过"
             }
         )
+        // 后台保活三态：已开开关 / 权限已就绪但开关未开（可直接一键开启） / 权限未就绪
         renderStep(
             R.id.step_keep_dot, R.id.step_keep_hint, R.id.step_keep_btn,
-            ok = keepAlive, optional = true, number = "3",
-            done = "已开启", todo = "去开启",
-            hint = if (keepAlive) "退到后台时保持运行并显示悬浮窗"
-            else "可选：防止息屏或切后台后被系统清理"
+            ok = keepAlive || envOk, optional = true, number = "3",
+            done = if (keepAlive) "已开启" else "开启保活", todo = "去开启",
+            hint = when {
+                keepAlive -> "后台保活已开启" + if (OverlayHud.canDraw(this)) "（退后台显示悬浮窗）" else "（未授悬浮窗权限，仅靠通知保活）"
+                envOk -> "保活权限已就绪（后台定位与电池白名单已允许），可一键开启保活"
+                else -> "可选：需允许后台定位并关闭电池优化，防息屏后被清理"
+            },
+            btnEnabled = if (keepAlive) false else true
         )
-        // 三项全部打勾 → 默认折叠成一行；只要还有一项未完成 → 始终展开
-        val allOk = permOk && mockOk && keepAlive
-        val pending = listOf(permOk, mockOk, keepAlive).count { !it }
-        if (allOk && !lastStepAllOk) stepUserCollapsed = null
-        lastStepAllOk = allOk
-        applyStepCardState(allOk, pending)
+
+        // 必选完成判定：只含定位权限 +（接收端时）模拟位置
+        val requiredOk = permOk && (!receiver || mockOk)
+        val pending = (if (permOk) 0 else 1) + (if (receiver && !mockOk) 1 else 0)
+        if (requiredOk && !lastStepAllOk) stepUserCollapsed = null
+        lastStepAllOk = requiredOk
+        applyStepCardState(requiredOk, pending, keepAlive)
     }
 
     /** 应用「开始前检查」折叠状态与摘要徽章 */
-    private fun applyStepCardState(allOk: Boolean, pending: Int) {
+    private fun applyStepCardState(requiredOk: Boolean, pending: Int, keepOn: Boolean) {
         val body = findViewById<LinearLayout>(R.id.step_body) ?: return
-        val collapsed = allOk && (stepUserCollapsed ?: true)
+        val collapsed = requiredOk && (stepUserCollapsed ?: true)
         val showBody = !collapsed
         if ((body.visibility == View.VISIBLE) != showBody) {
             UiFx.expand(body, showBody)
         }
         findViewById<TextView>(R.id.step_summary)?.apply {
-            text = if (allOk) "全部完成" else "还差 $pending 项"
-            setTextColor(ContextCompat.getColor(context, if (allOk) R.color.ok else R.color.warn))
-            setBackgroundResource(if (allOk) R.drawable.bg_tag_ok else R.drawable.bg_tag_warn)
+            text = when {
+                !requiredOk -> "还差 $pending 项"
+                keepOn -> "全部完成"
+                else -> "已就绪"
+            }
+            setTextColor(ContextCompat.getColor(context, if (requiredOk) R.color.ok else R.color.warn))
+            setBackgroundResource(if (requiredOk) R.drawable.bg_tag_ok else R.drawable.bg_tag_warn)
         }
         findViewById<TextView>(R.id.step_arrow)?.apply {
-            // 有未完成项时不给折叠入口，避免用户把待办收起来忘了做
-            visibility = if (allOk) View.VISIBLE else View.GONE
+            visibility = if (requiredOk) View.VISIBLE else View.GONE
             text = if (collapsed) "展开 ▾" else "收起 ▴"
         }
     }
 
-    /** 点击「开始前检查」标题：全部完成时可手动展开/收起；有未完成项时提示先完成 */
+    /** 点击「开始前检查」标题：必选完成即可展开/收起 */
     private fun toggleStepCard() {
-        val allOk = hasLocationPermission() && engine.isSelectedAsMockApp() && keepAlive
-        if (!allOk) {
-            toast("还有检查项未完成，完成后会自动折叠；点右侧按钮逐项设置即可")
+        val receiver = uiRole == "receiver"
+        val requiredOk = hasLocationPermission() && (!receiver || engine.isSelectedAsMockApp())
+        if (!requiredOk) {
+            toast("还有必查权限未完成；完成后会自动折叠")
             return
         }
         stepUserCollapsed = !(stepUserCollapsed ?: true)
         renderStepCard()
     }
 
+    /** 后台保活步骤按钮：权限齐了直接打开保活开关；权限未齐跳授权页去开后台/电池权限 */
+    private fun onKeepAliveStepClick() {
+        if (keepAlive) return
+        if (keepPermissionsReady()) {
+            setKeepAlive(true)
+            renderStepCard()
+            publishChecks()
+            toast("已开启后台保活")
+        } else {
+            showPage("access")
+            toast("请先在「授权」页允许后台定位与电池优化")
+        }
+    }
+
     private fun renderStep(
         dotId: Int, hintId: Int, btnId: Int,
         ok: Boolean, optional: Boolean, number: String,
-        done: String, todo: String, hint: String
+        done: String, todo: String, hint: String,
+        btnEnabled: Boolean = !ok
     ) {
         val ctx = this
         findViewById<TextView>(dotId)?.apply {
@@ -1562,8 +1660,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<TextView>(hintId)?.text = hint
         findViewById<Button>(btnId)?.apply {
             text = if (ok) done else todo
-            isEnabled = !ok
-            alpha = if (ok) 0.6f else 1f
+            isEnabled = btnEnabled
+            alpha = if (btnEnabled) 1f else 0.6f
         }
     }
 
@@ -3195,29 +3293,42 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
         super.onConfigurationChanged(newConfig)
         val page = uiPage
-        setContentView(R.layout.activity_main)
-        bindUi()
-        buildProfileList()
-        ready = true
-        uiBinding = true
-        findViewById<RadioGroup>(R.id.role)?.check(
-            if (uiRole == "receiver") R.id.role_receive else R.id.role_send
-        )
-        uiBinding = false
-        // 把当前状态整体重放一遍，界面才不会回到初始值
-        publishConfig()
-        publishChecks()
-        publishTracks()
-        publishBtLabel()
-        onStatus(LinkBus.status)
-        publishSatellites()
-        refreshRoleUi()
-        emitLog()
-        lastSenderShown = ""
-        renderAutoReconnect(true)
-        renderPermissionBanner()
-        renderStepCard()
-        showPage(page)
+        try {
+            // 手动重载布局（layout 与 layout-land 两套），并按当前真实运行状态恢复
+            setContentView(R.layout.activity_main)
+            bindUi()
+            buildProfileList()
+            uiBinding = true
+            try {
+                findViewById<RadioGroup>(R.id.role)?.check(
+                    if (uiRole == "receiver") R.id.role_receive else R.id.role_send
+                )
+            } finally {
+                uiBinding = false
+            }
+            ready = true
+            applyRoleLock(LinkBus.status.running)
+            // 把当前状态整体重放一遍，界面才不会回到初始值
+            publishConfig()
+            publishChecks()
+            publishTracks()
+            publishBtLabel()
+            onStatus(LinkBus.status)
+            publishSatellites()
+            refreshRoleUi()
+            emitLog()
+            lastSenderShown = ""
+            renderAutoReconnect(true)
+            renderPermissionBanner()
+            renderStepCard()
+            showPage(page)
+            Log.i(TAG, "configuration changed: orientation=" + newConfig.orientation + " size=" + newConfig.screenWidthDp + "x" + newConfig.screenHeightDp)
+        } catch (t: Throwable) {
+            // 旋转/配置变化绝不能把 Activity 弄崩：记录异常并保证状态位复位，界面后续由 onResume/状态流刷新
+            uiBinding = false
+            ready = true
+            Log.w(TAG, "onConfigurationChanged failed", t)
+        }
     }
 
     override fun onResume() {
@@ -3685,11 +3796,14 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         false
     }
 
-    private fun isIgnoringBattery(): Boolean = try {
-        val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
-        pm.isIgnoringBatteryOptimizations(packageName)
-    } catch (_: Throwable) {
-        true
+    private fun isIgnoringBattery(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        return try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            pm.isIgnoringBatteryOptimizations(packageName)
+        } catch (_: Throwable) {
+            true
+        }
     }
 
     private fun requestIgnoreBattery() {

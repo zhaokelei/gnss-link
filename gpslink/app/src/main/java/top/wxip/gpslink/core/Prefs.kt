@@ -28,6 +28,7 @@ object Prefs {
     private const val K_LAST_SENDER = "last_sender"
     private const val K_LAST_RECEIVER = "last_receiver"
     private const val K_ASKED_LOCATION = "asked_location"
+    private const val K_ASKED_OVERLAY = "asked_overlay"
     private const val K_PREDICT_ENABLED = "predict_enabled"
     private const val K_BRIDGE_ENABLED = "bridge_enabled"
     private const val K_VERBOSE_UNTIL = "verbose_until"
@@ -143,6 +144,17 @@ object Prefs {
     fun wasLocationAsked(ctx: Context): Boolean =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .getBoolean(K_ASKED_LOCATION, false)
+
+    /** 是否已经在首次启动引导过悬浮窗权限（避免每次启动都打断用户） */
+    fun setOverlayAsked(ctx: Context, asked: Boolean = true) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putBoolean(K_ASKED_OVERLAY, asked)
+            .apply()
+    }
+
+    fun wasOverlayAsked(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getBoolean(K_ASKED_OVERLAY, false)
 
     /** NMEA over TCP 输出 */
     fun saveNmea(ctx: Context, enabled: Boolean, port: Int) {
