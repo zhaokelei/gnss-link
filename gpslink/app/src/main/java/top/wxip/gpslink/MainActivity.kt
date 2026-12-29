@@ -215,6 +215,13 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         showPage(savedInstanceState?.getString(KEY_PAGE) ?: uiPage)
         // 首次打开主动申请定位权限；拒绝了也能正常浏览界面，只显示引导条
         maybeRequestLocationOnFirstLaunch()
+        // 每 10 次冷启动弹出一次作者赞赏码（用户可跳过；只在真正冷启动时计数，主题切换 recreate 不重复计）
+        if (savedInstanceState == null) {
+            val launches = Prefs.bumpLaunchCount(this)
+            if (launches > 0 && launches % 10 == 0) {
+                uiHandler.postDelayed({ if (!isFinishing && !isDestroyed) showSponsorDialog() }, 800L)
+            }
+        }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -1175,6 +1182,50 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             .setMessage("微信扫码赞赏，软件开发不易，感谢支持。\n有问题可联系微信：andy_xiaolei")
             .setPositiveButton("关闭", null)
             .show()
+    }
+
+    /** 每 10 次启动提示一次「支持作者」：展示赞赏码，用户可跳过 */
+    private fun showSponsorDialog() {
+        if (isFinishing || isDestroyed) return
+        try {
+            val dp = resources.displayMetrics.density
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                val pad = (16 * dp).toInt()
+                setPadding(pad, pad / 2, pad, 0)
+            }
+            box.addView(ImageView(this).apply {
+                setImageResource(R.drawable.ic_reward_code)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                setBackgroundColor(android.graphics.Color.WHITE)
+                layoutParams = LinearLayout.LayoutParams((220 * dp).toInt(), (220 * dp).toInt())
+                val pad = (8 * dp).toInt()
+                setPadding(pad, pad, pad, pad)
+            })
+            box.addView(TextView(this).apply {
+                text = "如果 GNSS Link 帮到了你，欢迎微信扫码赞赏支持作者；也可以直接跳过。\n有问题可联系微信：andy_xiaolei"
+                textSize = 13f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_secondary))
+                setPadding(0, (10 * dp).toInt(), 0, 0)
+                setLineSpacing((2 * dp), 1f)
+            })
+            AlertDialog.Builder(this)
+                .setTitle("支持作者 GNSS Link")
+                .setView(box)
+                .setPositiveButton("跳过", null)
+                .setNegativeButton("去关于页看看") { _, _ ->
+                    showPage("about")
+                    if (!rewardOpen) {
+                        rewardOpen = true
+                        applyRewardUi()
+                    }
+                }
+                .show()
+        } catch (t: Throwable) {
+            Log.w(TAG, "sponsor dialog failed", t)
+        }
     }
 
     private fun copyCoord() {
@@ -2610,6 +2661,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                         d.optDouble("rateHz", 0.0),
                         d.optDouble("accuracy", 0.0)
                     )
+                // 与右侧「帧数」瓦片的 RTT/丢包副文本对应：左侧补「源点年龄」副文本（等高、不重复已有数据）
+                val fixAge = d.optLong("fixAgeMs", -1L)
+                findViewById<TextView>(R.id.fix_rate_sub)?.text =
+                    if (fixAge >= 0) "源点年龄 ${fixAge} ms" else "源点年龄 —"
                 findViewById<TextView>(R.id.fix_count).text = d.optLong("fixCount", 0L).toString()
                 // 链路质量（RTT / 丢包）并入「帧数」瓦片副文本；定位校验（系统回读）并入「坐标」瓦片下方
                 val rtt = d.optLong("rttMs", -1L)
@@ -3033,9 +3088,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             }
             setTextColor(ContextCompat.getColor(context, heroColor))
         }
+        // 主卡上方已有「卫星 x/y」（参与/可见），这里不再重复颗数，只显示平均载噪比
         findViewById<TextView>(R.id.hero_signal_sub)?.text =
             if (st.grade == Gnss.SignalGrade.NONE) "等待卫星数据"
-            else "平均 %.0f dB-Hz · %d/%d 参与".format(st.avgCn0, st.used, st.total)
+            else "平均 %.0f dB-Hz".format(st.avgCn0)
     }
 
     private fun renderSatDetail(d: JSONObject) {

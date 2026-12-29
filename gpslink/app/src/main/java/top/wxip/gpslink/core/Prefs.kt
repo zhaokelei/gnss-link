@@ -33,6 +33,18 @@ object Prefs {
     private const val K_BRIDGE_ENABLED = "bridge_enabled"
     private const val K_VERBOSE_UNTIL = "verbose_until"
     private const val K_RECENT_HOSTS = "recent_hosts"
+    private const val K_LAUNCH_COUNT = "launch_count"
+
+    /** App 冷启动计数（用于每 10 次启动提示一次赞赏支持作者） */
+    fun bumpLaunchCount(ctx: Context): Int {
+        val prefs = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val n = prefs.getInt(K_LAUNCH_COUNT, 0) + 1
+        prefs.edit().putInt(K_LAUNCH_COUNT, n).apply()
+        return n
+    }
+
+    fun loadLaunchCount(ctx: Context): Int =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getInt(K_LAUNCH_COUNT, 0)
 
     /** 详细诊断日志截止时间戳（毫秒）；<= now 表示未开启 */
     fun setVerboseUntil(ctx: Context, untilMs: Long) {

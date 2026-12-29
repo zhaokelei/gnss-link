@@ -176,13 +176,15 @@ class V148UiTest {
         val activity = launch()
         LinkBus.update {
             it.copy(
-                running = true, role = Role.RECEIVER, rttMs = 12L, lossPercent = 0.2f,
+                running = true, role = Role.RECEIVER, rttMs = 12L, lossPercent = 0.2f, fixAgeMs = 345L,
                 verifyAvailable = true, verifyMock = true, verifyProvider = "network", verifyDeltaM = 0.4
             )
         }
         shadowOf(activity.mainLooper).idle()
         val sub = activity.findViewById<TextView>(R.id.fix_count_sub).text.toString()
         assertTrue("应显示 RTT 与丢包，实际：$sub", sub.contains("RTT 12 ms") && sub.contains("0.2%"))
+        val rateSub = activity.findViewById<TextView>(R.id.fix_rate_sub).text.toString()
+        assertTrue("速率·精度瓦片应带源点年龄副文本（与帧数瓦片等高），实际：$rateSub", rateSub.contains("源点年龄 345 ms"))
         val verify = activity.findViewById<TextView>(R.id.verify_line).text.toString()
         assertTrue("应显示系统回读校验，实际：$verify", verify.contains("mock") && verify.contains("偏差 0.4 m") && verify.contains("network"))
     }
@@ -234,7 +236,8 @@ class V148UiTest {
         render.invoke(activity)
         assertEquals("强", activity.findViewById<TextView>(R.id.hero_signal).text.toString())
         val strongSub = activity.findViewById<TextView>(R.id.hero_signal_sub).text.toString()
-        assertTrue("强信号应带平均 dB-Hz 与参与数，实际：$strongSub", strongSub.contains("36 dB-Hz") && strongSub.contains("8/8"))
+        assertTrue("强信号应带平均 dB-Hz，实际：$strongSub", strongSub.contains("36 dB-Hz"))
+        assertFalse("主卡已有卫星颗数，信号副文本不应重复显示参与数", strongSub.contains("8/8"))
 
         // 中：8 颗参与、平均 25 dB-Hz
         field.set(activity, (1..8).map { SatInfo(it, 1, 25f, 45f, 90f, true, 0f) })

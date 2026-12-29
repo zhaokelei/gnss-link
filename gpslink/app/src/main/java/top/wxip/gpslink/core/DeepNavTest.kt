@@ -55,6 +55,41 @@ object DeepNavTest {
     private const val BASE_LAT = 39.9042
     private const val BASE_LON = 116.4074
 
+    /**
+     * 按「设备能力 + 使用场景 + 动态实测」给出推荐注入档案（纯逻辑，可单测）：
+     *  - 有 GPS 硬件的接收端（要用发送端数据顶替本机定位）：优先「融合直通优先」（fused + gps），
+     *    其次「标准 GNSS」「纯 GPS 透传」「无 GPS 平板兼容」，避免只写 gps 被融合/网络定位拉回；
+     *  - 没有 GPS 模块、只有网络定位的接收端：优先「无 GPS 平板兼容」（network + fused），
+     *    不依赖 gps 槽位，其次融合直通/标准 GNSS/纯 GPS；
+     *  - 在动态实测通过（OK）的策略里按上述优先级取第一个；没有全通过时在部分通过（PARTIAL）里取
+     *    跟随步数最多的；动态实测无效（未授权/未运行）时退回机型能力推荐的档案。
+     */
+    fun pickRecommended(model: DeviceModel.Profile?, strategies: List<StrategyResult>): InjectionProfile? {
+        val hasGps = model?.hasGpsFeature ?: true
+        val order = if (hasGps) {
+            listOf(
+                InjectionProfile.FUSED_PRIORITY,
+                InjectionProfile.STANDARD_GNSS,
+                InjectionProfile.GPS_ONLY,
+                InjectionProfile.NO_GNSS_COMPAT
+            )
+        } else {
+            listOf(
+                InjectionProfile.NO_GNSS_COMPAT,
+                InjectionProfile.FUSED_PRIORITY,
+                InjectionProfile.STANDARD_GNSS,
+                InjectionProfile.GPS_ONLY
+            )
+        }
+        val byProfile = strategies.associateBy { it.profile }
+        order.firstOrNull { p -> byProfile[p]?.state == StrategyState.OK }?.let { return it }
+        val partialBest = order
+            .mapNotNull { p -> byProfile[p]?.takeIf { it.state == StrategyState.PARTIAL } }
+            .maxByOrNull { it.followSteps }
+        if (partialBest != null) return partialBest.profile
+        return model?.recommendedProfile
+    }
+
     fun run(
         ctx: Context,
         onProgress: (step: Int, total: Int, label: String) -> Unit = { _, _, _ -> },
@@ -88,6 +123,14 @@ object DeepNavTest {
             false
         }
 
+        // 模拟位置已授权时：先做关键槽位（gps/network/fused/passive）写入回读测试，供概览「硬件框架与通道槽位详情」展示
+        if (mockGranted) {
+            try {
+                checks.addAll(slotChecks(lm))
+            } catch (_: Throwable) {
+            }
+        }
+
         val strategies = ArrayList<StrategyResult>()
         if (!mockGranted || !locOn) {
             val reason = when {
@@ -115,13 +158,8 @@ object DeepNavTest {
         val ran = strategies.filter { it.state != StrategyState.SKIPPED }
         val okOnes = ran.filter { it.state == StrategyState.OK }
         val partial = ran.filter { it.state == StrategyState.PARTIAL }
-        val dynamicRecommended: InjectionProfile? = when {
-            okOnes.isNotEmpty() -> okOnes.minByOrNull { it.maxOffsetM }?.profile
-            partial.isNotEmpty() -> partial.maxByOrNull { it.followSteps }?.profile
-            else -> null
-        }
-        // 动态实测没有可用策略（或未授权只读）时，退回「机型适配」的推荐档案
-        val recommended: InjectionProfile? = dynamicRecommended ?: model?.recommendedProfile
+        // 推荐 = 按「设备能力 + 使用场景 + 动态实测」综合决策（有 GPS → 融合直通优先；无 GPS 模块 → 无 GPS 平板兼容）
+        val recommended: InjectionProfile? = pickRecommended(model, strategies)
         val conclusion = when {
             !mockGranted -> "尚未授予模拟位置权限，仅完成只读层探测。" +
                 (if (recommended != null) "已按机型适配推荐「${recommended.label}」。" else "")
@@ -132,7 +170,7 @@ object DeepNavTest {
             else -> "所有测试策略均未能让系统持续跟随注入位置，请检查模拟位置授权与系统定位设置。"
         }
         onProgress(10, total, "生成结论与针对性建议…")
-        val baseAdvice = buildAdvice(ctx, mockGranted, locOn, okOnes.size, partial.size, recommended, strategies)
+        val baseAdvice = buildAdvice(ctx, mockGranted, locOn, okOnes.size, partial.size, recommended, strategies, model)
         val advice = if (model == null) baseAdvice else buildString {
             append("• 机型识别：").append(model.brief()).append("\n")
             append("• 机型适配（").append(model.brandLabel).append(" / ").append(model.romName).append("）：")
@@ -187,7 +225,8 @@ object DeepNavTest {
         okCount: Int,
         partialCount: Int,
         recommended: InjectionProfile?,
-        strategies: List<StrategyResult>
+        strategies: List<StrategyResult>,
+        model: DeviceModel.Profile? = null
     ): String {
         val sb = StringBuilder()
         sb.append("• 检测结论：")
@@ -200,6 +239,11 @@ object DeepNavTest {
                 else -> "所有策略都未能在系统层生效：请确认已授予模拟位置、关闭 WLAN/蓝牙扫描干扰，或安装 Shizuku 使用「Shell 通道兜底」。"
             }
         ).append("\n")
+        val hasGps = model?.hasGpsFeature ?: true
+        sb.append("• 推荐场景：").append(
+            if (hasGps) "本机自带 GPS，要用发送端数据顶替本机定位 → 优先「融合直通优先」（fused + gps，低版本自动退回 gps + network），避免只写 gps 被系统融合/网络定位拉回。\n"
+            else "本机无 GPS 模块（仅网络定位可用）→ 优先「无 GPS 平板兼容」（network + fused），不依赖 gps 槽位。\n"
+        )
         sb.append("• 使用建议：优先在「设置 → 注入档案」里选择推荐档案；接收端保持前台或开启「后台保活（悬浮窗 + 常驻通知）」，避免切到地图后被系统冻结。\n")
         val gpsItem = strategies.firstOrNull { it.profile == InjectionProfile.NO_GNSS_COMPAT }
         if (gpsItem != null && gpsItem.state == StrategyState.OK) {
@@ -229,6 +273,72 @@ object DeepNavTest {
             report = report.toString(),
             finishedAt = System.currentTimeMillis()
         )
+    }
+
+    /**
+     * 关键槽位写入测试（gps / network / fused / passive）：注册 → 写坐标 → 回读 → 清理，
+     * 作为体检项供概览「硬件框架与通道槽位详情」逐槽位展示（注册并回读一致 / 失败原因）。
+     */
+    private fun slotChecks(lm: LocationManager): List<DeviceDiagnostics.Item> {
+        val out = ArrayList<DeviceDiagnostics.Item>()
+        val names = ArrayList<String>().apply {
+            add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add("fused")
+            add("passive")
+        }
+        @Suppress("DEPRECATION")
+        for (name in names) {
+            val key = "slot.$name"
+            val title = "槽位[$name]"
+            val exists = try { lm.allProviders.orEmpty().contains(name) } catch (_: Throwable) { false }
+            if (!exists) {
+                out.add(DeviceDiagnostics.Item(key, "注入实测", title, DeviceDiagnostics.Status.INFO, "系统没有 $name 槽位，已跳过"))
+                continue
+            }
+            var added = false
+            try {
+                try {
+                    lm.addTestProvider(
+                        name, false, false, false, false, true, true, true,
+                        android.location.Criteria.POWER_LOW, android.location.Criteria.ACCURACY_FINE
+                    )
+                } catch (_: IllegalArgumentException) {
+                    // 已存在则复用
+                }
+                added = true
+                lm.setTestProviderEnabled(name, true)
+                val probe = android.location.Location(name).apply {
+                    latitude = BASE_LAT
+                    longitude = BASE_LON
+                    accuracy = 5f
+                    time = System.currentTimeMillis()
+                    elapsedRealtimeNanos = android.os.SystemClock.elapsedRealtimeNanos()
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) verticalAccuracyMeters = 5f
+                }
+                lm.setTestProviderLocation(name, probe)
+                val rb = try { lm.getLastKnownLocation(name) } catch (_: Throwable) { null }
+                if (rb == null) {
+                    out.add(DeviceDiagnostics.Item(key, "注入实测", title, DeviceDiagnostics.Status.WARN, "写入后未回读到坐标（可能被系统拦截）"))
+                } else {
+                    val d = Geo.distanceMeters(BASE_LAT, BASE_LON, rb.latitude, rb.longitude)
+                    val detail = "注册并回读一致（%.6f, %.6f）".format(java.util.Locale.US, rb.latitude, rb.longitude)
+                    if (d <= FOLLOW_TOLERANCE_M) {
+                        out.add(DeviceDiagnostics.Item(key, "注入实测", title, DeviceDiagnostics.Status.OK, detail))
+                    } else {
+                        out.add(DeviceDiagnostics.Item(key, "注入实测", title, DeviceDiagnostics.Status.WARN, "回读偏差 %.0f 米（%s）".format(java.util.Locale.US, d, detail)))
+                    }
+                }
+            } catch (t: Throwable) {
+                out.add(DeviceDiagnostics.Item(key, "注入实测", title, DeviceDiagnostics.Status.WARN, "失败：${t.message ?: t.javaClass.simpleName}"))
+            } finally {
+                try { lm.setTestProviderEnabled(name, false) } catch (_: Throwable) {
+                }
+                try { if (added) lm.removeTestProvider(name) } catch (_: Throwable) {
+                }
+            }
+        }
+        return out
     }
 
     private fun runStrategy(engine: MockLocationEngine, profile: InjectionProfile): StrategyResult {

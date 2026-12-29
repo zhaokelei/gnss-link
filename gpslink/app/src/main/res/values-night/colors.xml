@@ -44,6 +44,7 @@
     <color name="hero_text_dark">#120A26</color>
 
     <color name="tile_bg">#232137</color>
+    <color name="tile_stroke">#383255</color>
 
     <color name="pill_bg">#232137</color>
     <color name="field_bg">#232137</color>

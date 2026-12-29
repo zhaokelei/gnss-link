@@ -108,9 +108,9 @@
                     <TextView style="@style/GnssKvKey" android:text="平均信噪比" />
                     <TextView android:id="@+id/sat_snr" style="@style/GnssKvValue" android:text="—" />
                 </LinearLayout>
-                <LinearLayout style="@style/GnssKvRow">
-                    <TextView style="@style/GnssKvKey" android:text="信号频段" />
-                    <TextView android:id="@+id/sat_bands" style="@style/GnssKvValue" android:text="—" />
+                <LinearLayout style="@style/GnssKvRow" android:gravity="top">
+                    <TextView style="@style/GnssKvKey" android:layout_width="wrap_content" android:layout_weight="0" android:text="信号频段" />
+                    <TextView android:id="@+id/sat_bands" style="@style/GnssKvValue" android:layout_width="0dp" android:layout_weight="1" android:layout_marginLeft="12dp" android:lineSpacingExtra="2dp" android:text="—" />
                 </LinearLayout>
                 <TextView android:id="@+id/sat_bands_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="按当前收到卫星的载波统计；Android 11 以下系统取不到频率。" />
                 <top.wxip.gpslink.ui.SatelliteBarsView android:id="@+id/bars" android:layout_width="match_parent" android:layout_height="150dp" android:layout_marginTop="14dp" />

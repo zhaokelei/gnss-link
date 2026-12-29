@@ -1,409 +1,95 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  本机导航能力检测（深度检测页）。
-  自上而下：顶栏 → 进度主卡（检测中显示）→ 概览/报告切换 → 概览卡片（结论建议 + 4 策略动态实测 + 环境体检）
-            或 完整文本报告（复制 / 导出分享）。
--->
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:fillViewport="true"
-    android:scrollbars="none">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingLeft="@dimen/page_pad"
-        android:paddingTop="18dp"
-        android:paddingRight="@dimen/page_pad"
-        android:paddingBottom="32dp">
-
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:fillViewport="true" android:scrollbars="none">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingLeft="@dimen/page_pad" android:paddingTop="18dp" android:paddingRight="@dimen/page_pad" android:paddingBottom="32dp">
         <!-- 顶栏 -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/deep_back"
-                android:layout_width="40dp"
-                android:layout_height="40dp"
-                android:gravity="center"
-                android:text="←"
-                android:textColor="@color/text_primary"
-                android:textSize="22sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="6dp"
-                android:layout_weight="1"
-                android:text="本机导航能力检测"
-                android:textColor="@color/text_primary"
-                android:textSize="20sp"
-                android:textStyle="bold" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+            <TextView android:id="@+id/deep_back" android:layout_width="40dp" android:layout_height="40dp" android:gravity="center" android:text="←" android:textColor="@color/text_primary" android:textSize="22sp" android:textStyle="bold" />
+            <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginLeft="6dp" android:layout_weight="1" android:text="本机导航能力检测" android:textColor="@color/text_primary" android:textSize="20sp" android:textStyle="bold" />
         </LinearLayout>
-
         <!-- 进度主卡 -->
-        <LinearLayout
-            android:id="@+id/deep_progress_card"
-            style="@style/GnssHeroCard"
-            android:layout_marginTop="14dp">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/deep_status_title"
-                    style="@style/GnssHeroTitle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:textSize="19sp"
-                    android:text="准备检测" />
-
-                <android.widget.Button
-                    android:id="@+id/btn_deep_cancel"
-                    style="@style/GnssHeroBtnGhost"
-                    android:layout_width="wrap_content"
-                    android:layout_height="32dp"
-                    android:minHeight="32dp"
-                    android:minWidth="0dp"
-                    android:paddingLeft="12dp"
-                    android:paddingRight="12dp"
-                    android:text="取消"
-                    android:textSize="12sp" />
+        <LinearLayout android:id="@+id/deep_progress_card" style="@style/GnssHeroCard" android:layout_marginTop="14dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:id="@+id/deep_status_title" style="@style/GnssHeroTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:textSize="19sp" android:text="准备检测" />
+                <android.widget.Button android:id="@+id/btn_deep_cancel" style="@style/GnssHeroBtnGhost" android:layout_width="wrap_content" android:layout_height="32dp" android:minHeight="32dp" android:minWidth="0dp" android:paddingLeft="12dp" android:paddingRight="12dp" android:text="取消" android:textSize="12sp" />
             </LinearLayout>
-
-            <TextView
-                android:id="@+id/deep_status_text"
-                style="@style/GnssHeroHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:text="点击下方「开始深度检测」，约需 10 秒" />
-
-            <ProgressBar
-                android:id="@+id/deep_progress"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent"
-                android:layout_height="6dp"
-                android:layout_marginTop="12dp"
-                android:max="11"
-                android:progress="0"
-                android:progressTint="@color/hero_text" />
+            <TextView android:id="@+id/deep_status_text" style="@style/GnssHeroHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="点击下方「开始深度检测」，约需 10 秒" />
+            <ProgressBar android:id="@+id/deep_progress" style="?android:attr/progressBarStyleHorizontal" android:layout_width="match_parent" android:layout_height="6dp" android:layout_marginTop="12dp" android:max="11" android:progress="0" android:progressTint="@color/hero_text" />
         </LinearLayout>
-
         <!-- 结果摘要卡 -->
-        <LinearLayout
-            android:id="@+id/deep_summary_card"
-            style="@style/GnssCard">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/deep_badge"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:background="@drawable/bg_tag_idle"
-                    android:paddingLeft="10dp"
-                    android:paddingTop="4dp"
-                    android:paddingRight="10dp"
-                    android:paddingBottom="4dp"
-                    android:text="待检测"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="@dimen/caption_text" />
-
-                <TextView
-                    android:id="@+id/deep_model"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="10dp"
-                    android:layout_weight="1"
-                    android:gravity="end"
-                    android:singleLine="true"
-                    android:text="—"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="@dimen/caption_text" />
+        <LinearLayout android:id="@+id/deep_summary_card" style="@style/GnssCard">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:id="@+id/deep_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_tag_idle" android:paddingLeft="10dp" android:paddingTop="4dp" android:paddingRight="10dp" android:paddingBottom="4dp" android:text="待检测" android:textColor="@color/text_secondary" android:textSize="@dimen/caption_text" />
+                <TextView android:id="@+id/deep_model" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginLeft="10dp" android:layout_weight="1" android:gravity="end" android:singleLine="true" android:text="—" android:textColor="@color/text_secondary" android:textSize="@dimen/caption_text" />
             </LinearLayout>
-
-            <TextView
-                android:id="@+id/deep_conclusion"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:lineSpacingExtra="3dp"
-                android:text="尚未检测。点击开始后会自动检查权限、通道槽位，并用 4 种注入策略各跑 6 步连续移动。"
-                android:textColor="@color/text_primary"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:orientation="horizontal">
-
+            <TextView android:id="@+id/deep_conclusion" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:lineSpacingExtra="3dp" android:text="尚未检测。点击开始后会自动检查权限、通道槽位，并用 4 种注入策略各跑 6 步连续移动。" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal">
                 <LinearLayout style="@style/GnssTile" android:layout_weight="1">
-
                     <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="原生GPS" />
                     <TextView android:id="@+id/deep_kv_gps" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="—" />
                 </LinearLayout>
-
                 <LinearLayout style="@style/GnssTile" android:layout_marginLeft="6dp" android:layout_weight="1">
-
                     <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="动态融合" />
                     <TextView android:id="@+id/deep_kv_fused" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="未测" />
                 </LinearLayout>
-
                 <LinearLayout style="@style/GnssTile" android:layout_marginLeft="6dp" android:layout_weight="1">
-
                     <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="模拟授权" />
                     <TextView android:id="@+id/deep_kv_mock" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="未测" />
                 </LinearLayout>
-
                 <LinearLayout style="@style/GnssTile" android:layout_marginLeft="6dp" android:layout_weight="1">
-
                     <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Shizuku" />
                     <TextView android:id="@+id/deep_kv_shizuku" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="—" />
                 </LinearLayout>
             </LinearLayout>
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:orientation="horizontal">
-
-                <android.widget.Button
-                    android:id="@+id/btn_deep_grant"
-                    style="@style/GnssBtnPrimary"
-                    android:layout_width="0dp"
-                    android:layout_height="@dimen/touch_min"
-                    android:layout_weight="1"
-                    android:text="去授模拟位置" />
-
-                <android.widget.Button
-                    android:id="@+id/btn_deep_rerun"
-                    style="@style/GnssBtn"
-                    android:layout_width="0dp"
-                    android:layout_height="@dimen/touch_min"
-                    android:layout_marginLeft="10dp"
-                    android:layout_weight="1"
-                    android:text="开始深度检测" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal">
+                <android.widget.Button android:id="@+id/btn_deep_grant" style="@style/GnssBtnPrimary" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_weight="1" android:text="去授模拟位置" />
+                <android.widget.Button android:id="@+id/btn_deep_rerun" style="@style/GnssBtn" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_marginLeft="10dp" android:layout_weight="1" android:text="开始深度检测" />
             </LinearLayout>
         </LinearLayout>
-
         <!-- 概览 / 完整报告 切换 -->
-        <RadioGroup
-            android:id="@+id/deep_tabs"
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/seg_height"
-            android:layout_marginBottom="@dimen/card_gap"
-            android:background="@drawable/bg_segment"
-            android:orientation="horizontal"
-            android:padding="4dp">
-
-            <RadioButton
-                android:id="@+id/deep_tab_overview"
-                style="@style/GnssSeg"
-                android:checked="true"
-                android:text="概览卡片" />
-
-            <RadioButton
-                android:id="@+id/deep_tab_report"
-                style="@style/GnssSeg"
-                android:text="完整文本报告" />
+        <RadioGroup android:id="@+id/deep_tabs" android:layout_width="match_parent" android:layout_height="@dimen/seg_height" android:layout_marginBottom="@dimen/card_gap" android:background="@drawable/bg_segment" android:orientation="horizontal" android:padding="4dp">
+            <RadioButton android:id="@+id/deep_tab_overview" style="@style/GnssSeg" android:checked="true" android:text="概览卡片" />
+            <RadioButton android:id="@+id/deep_tab_report" style="@style/GnssSeg" android:text="完整文本报告" />
         </RadioGroup>
-
         <!-- 概览 -->
-        <LinearLayout
-            android:id="@+id/deep_overview"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical">
-
-            <LinearLayout style="@style/GnssCard">
-
-                <TextView
-                    style="@style/GnssCardTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="结论分析与针对性建议" />
-
-                <TextView
-                    android:id="@+id/deep_advice"
-                    style="@style/GnssHint"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:lineSpacingExtra="4dp"
-                    android:text="完成检测后，这里会给出结论、推荐注入档案与针对性排查建议。" />
-            </LinearLayout>
-
-            <LinearLayout style="@style/GnssCard">
-
-                <LinearLayout style="@style/GnssSectionRow">
-
-                    <TextView
-                        style="@style/GnssCardTitle"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:text="动态轨迹与 4 策略实测" />
-
-                    <TextView
-                        android:id="@+id/deep_dynamic_badge"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:background="@drawable/bg_tag_idle"
-                        android:paddingLeft="10dp"
-                        android:paddingTop="4dp"
-                        android:paddingRight="10dp"
-                        android:paddingBottom="4dp"
-                        android:text="未运行"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="@dimen/caption_text" />
+        <LinearLayout android:id="@+id/deep_overview" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+            <LinearLayout style="@style/GnssCard" android:tag="deep_card_advice">
+                <LinearLayout android:tag="deep_card_advice_hdr" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                    <TextView style="@style/GnssCardTitle" android:text="结论分析与针对性建议" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+                    <TextView android:id="@+id/deep_advice_arrow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6dp" android:padding="4dp" android:text="▾" android:textColor="@color/text_secondary" android:textSize="14sp" />
                 </LinearLayout>
-
-                <TextView
-                    style="@style/GnssHint"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="用 4 种注入策略各模拟连续移动 6 步（约 8 米/步），区分「首点改掉」与「后续持续跟随」。需要开启系统定位、授予模拟位置权限，且服务处于停止状态。" />
-
-                <TextView
-                    android:id="@+id/deep_recommend"
-                    style="@style/GnssHint"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:textColor="@color/brand"
-                    android:text="推荐注入档案：—" />
-
-                <LinearLayout
-                    android:id="@+id/deep_strategy_list"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:orientation="vertical" />
-
-                <TextView
-                    android:id="@+id/deep_strategy_note"
-                    style="@style/GnssHint"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="尚未运行：授权模拟位置并停止共享/接收后点上方「开始深度检测」。" />
-
-                <android.widget.Button
-                    android:id="@+id/btn_deep_apply"
-                    style="@style/GnssBtn"
-                    android:layout_width="match_parent"
-                    android:layout_height="@dimen/touch_min"
-                    android:layout_marginTop="10dp"
-                    android:enabled="false"
-                    android:text="把推荐档案设为当前注入档案" />
+                <TextView android:id="@+id/deep_advice" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:lineSpacingExtra="4dp" android:text="完成检测后，这里会给出结论、推荐注入档案与针对性排查建议。" />
             </LinearLayout>
-
-            <LinearLayout style="@style/GnssCard">
-
-                <TextView
-                    style="@style/GnssCardTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="权限、保活与干扰源体检" />
-
-                <TextView
-                    style="@style/GnssHint"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="只读检测：定位权限、模拟位置授权、定位服务、测试提供者、传感器、Shizuku 与地图应用等。" />
-
-                <LinearLayout
-                    android:id="@+id/deep_check_list"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="6dp"
-                    android:orientation="vertical" />
+            <LinearLayout style="@style/GnssCard" android:tag="deep_card_dyn">
+                <LinearLayout style="@style/GnssSectionRow" android:tag="deep_card_dyn_hdr">
+                    <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="动态轨迹与 4 策略实测" />
+                    <TextView android:id="@+id/deep_dynamic_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_tag_idle" android:paddingLeft="10dp" android:paddingTop="4dp" android:paddingRight="10dp" android:paddingBottom="4dp" android:text="未运行" android:textColor="@color/text_secondary" android:textSize="@dimen/caption_text" />
+                    <TextView android:id="@+id/deep_dyn_arrow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6dp" android:padding="4dp" android:text="▾" android:textColor="@color/text_secondary" android:textSize="14sp" />
+                </LinearLayout>
+                <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="用 4 种注入策略各模拟连续移动 6 步（约 8 米/步），区分「首点改掉」与「后续持续跟随」。需要开启系统定位、授予模拟位置权限，且服务处于停止状态。" />
+                <TextView android:id="@+id/deep_recommend" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textColor="@color/brand" android:text="推荐注入档案：—" />
+                <LinearLayout android:id="@+id/deep_strategy_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:orientation="vertical" />
+                <TextView android:id="@+id/deep_strategy_note" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="尚未运行：授权模拟位置并停止共享/接收后点上方「开始深度检测」。" />
+                <android.widget.Button android:id="@+id/btn_deep_apply" style="@style/GnssBtn" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="10dp" android:enabled="false" android:text="把推荐档案设为当前注入档案" />
+            </LinearLayout>
+            <LinearLayout style="@style/GnssCard" android:tag="deep_card_check">
+                <LinearLayout android:tag="deep_card_check_hdr" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                    <TextView style="@style/GnssCardTitle" android:text="硬件框架、传感器与体检详情" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+                    <TextView android:id="@+id/deep_check_arrow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6dp" android:padding="4dp" android:text="▾" android:textColor="@color/text_secondary" android:textSize="14sp" />
+                </LinearLayout>
+                <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="只读检测：定位权限、模拟位置授权、定位服务、测试提供者、传感器、Shizuku 与地图应用等。" />
+                <LinearLayout android:id="@+id/deep_check_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="vertical" />
             </LinearLayout>
         </LinearLayout>
-
         <!-- 完整文本报告 -->
-        <LinearLayout
-            android:id="@+id/deep_report"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:visibility="gone">
-
+        <LinearLayout android:id="@+id/deep_report" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:visibility="gone">
             <LinearLayout style="@style/GnssCard">
-
-                <TextView
-                    style="@style/GnssCardTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="完整诊断文本报告" />
-
-                <TextView
-                    style="@style/GnssHint"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="包含检测结论、4 策略实测、环境体检明细与建议，可直接复制或导出 .txt 转发排障。" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:orientation="horizontal">
-
-                    <android.widget.Button
-                        android:id="@+id/btn_deep_copy"
-                        style="@style/GnssBtnPrimary"
-                        android:layout_width="0dp"
-                        android:layout_height="@dimen/touch_min"
-                        android:layout_weight="1"
-                        android:enabled="false"
-                        android:text="复制完整报告" />
-
-                    <android.widget.Button
-                        android:id="@+id/btn_deep_share"
-                        style="@style/GnssBtn"
-                        android:layout_width="0dp"
-                        android:layout_height="@dimen/touch_min"
-                        android:layout_marginLeft="10dp"
-                        android:layout_weight="1"
-                        android:enabled="false"
-                        android:text="导出 / 分享 .txt" />
+                <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="完整诊断文本报告" />
+                <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="包含检测结论、4 策略实测、环境体检明细与建议，可直接复制或导出 .txt 转发排障。" />
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal">
+                    <android.widget.Button android:id="@+id/btn_deep_copy" style="@style/GnssBtnPrimary" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_weight="1" android:enabled="false" android:text="复制完整报告" />
+                    <android.widget.Button android:id="@+id/btn_deep_share" style="@style/GnssBtn" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_marginLeft="10dp" android:layout_weight="1" android:enabled="false" android:text="导出 / 分享 .txt" />
                 </LinearLayout>
-
-                <TextView
-                    android:id="@+id/deep_report_text"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/bg_field"
-                    android:fontFamily="monospace"
-                    android:lineSpacingExtra="2dp"
-                    android:maxHeight="460dp"
-                    android:minLines="8"
-                    android:padding="12dp"
-                    android:scrollbars="vertical"
-                    android:text="尚未生成报告。请先开始检测。"
-                    android:textColor="@color/log_text"
-                    android:textSize="@dimen/caption_text" />
+                <TextView android:id="@+id/deep_report_text" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:background="@drawable/bg_field" android:fontFamily="monospace" android:lineSpacingExtra="2dp" android:padding="12dp" android:text="尚未生成报告。请先开始检测。" android:textColor="@color/log_text" android:textSize="@dimen/caption_text" />
             </LinearLayout>
         </LinearLayout>
     </LinearLayout>

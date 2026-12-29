@@ -309,6 +309,8 @@ class MockLocationEngine(private val context: Context) {
             when (model?.recommendedProfile) {
                 InjectionProfile.NO_GNSS_COMPAT ->
                     InjectionProfiles.providersFor(InjectionProfile.NO_GNSS_COMPAT, Build.VERSION.SDK_INT, hasGps)
+                InjectionProfile.FUSED_PRIORITY ->
+                    InjectionProfiles.providersFor(InjectionProfile.FUSED_PRIORITY, Build.VERSION.SDK_INT, hasGps)
                 InjectionProfile.GPS_ONLY ->
                     InjectionProfiles.providersFor(InjectionProfile.GPS_ONLY, Build.VERSION.SDK_INT, hasGps)
                 InjectionProfile.STANDARD_GNSS ->

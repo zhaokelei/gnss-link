@@ -130,54 +130,55 @@
     </ScrollView>
     <ScrollView android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginLeft="@dimen/column_gap" android:layout_weight="1" android:clipToPadding="false" android:scrollbars="none">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-            <LinearLayout style="@style/GnssCard">
+            <LinearLayout style="@style/GnssCard" android:padding="14dp">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" style="@style/GnssSectionRow">
                     <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="实时状态" app:drawableStartCompat="@drawable/ic_c_signal" android:drawablePadding="8dp" />
                     <android.widget.Button android:id="@+id/btn_overlay_quick" style="@style/GnssStepBtn" android:text="开启悬浮窗" />
                 </LinearLayout>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
                     <LinearLayout style="@style/GnssTile" android:layout_weight="1">
                         <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="本机地址" />
                         <TextView android:id="@+id/link_ip" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="—" />
                     </LinearLayout>
-                    <LinearLayout style="@style/GnssTile" android:layout_marginLeft="10dp" android:layout_weight="1">
+                    <LinearLayout style="@style/GnssTile" android:layout_marginLeft="8dp" android:layout_weight="1">
                         <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="房间码" />
                         <TextView android:id="@+id/link_room" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="8888" />
                     </LinearLayout>
                 </LinearLayout>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
                     <LinearLayout style="@style/GnssTile" android:layout_weight="1">
                         <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="传输方式" />
                         <TextView android:id="@+id/link_transport" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="UDP / 7007" />
                     </LinearLayout>
-                    <LinearLayout style="@style/GnssTile" android:layout_marginLeft="10dp" android:layout_weight="1">
+                    <LinearLayout style="@style/GnssTile" android:layout_marginLeft="8dp" android:layout_weight="1">
                         <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="对端" />
                         <TextView android:id="@+id/link_peer" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="未连接" />
                     </LinearLayout>
                 </LinearLayout>
-                <LinearLayout style="@style/GnssTile" android:layout_width="match_parent" android:layout_marginTop="10dp">
+                <LinearLayout style="@style/GnssTile" android:layout_width="match_parent" android:layout_marginTop="6dp">
                     <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="坐标" />
                     <TextView android:id="@+id/fix_coord" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="—" />
                     <TextView android:id="@+id/verify_line" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="系统回读：等待注入后校验" android:textColor="@color/text_secondary" android:textSize="11sp" />
                 </LinearLayout>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
                     <LinearLayout style="@style/GnssTile" android:layout_weight="1">
                         <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="速率 · 精度" />
                         <TextView android:id="@+id/fix_rate" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="—" />
+<TextView android:id="@+id/fix_rate_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:singleLine="true" android:text="源点年龄 —" android:textColor="@color/text_secondary" android:textSize="11sp" />
                     </LinearLayout>
-                    <LinearLayout style="@style/GnssTile" android:layout_marginLeft="10dp" android:layout_weight="1">
+                    <LinearLayout style="@style/GnssTile" android:layout_marginLeft="8dp" android:layout_weight="1">
                         <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="帧数" />
                         <TextView android:id="@+id/fix_count" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0" />
                         <TextView android:id="@+id/fix_count_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="RTT — · 丢包 —" android:textColor="@color/text_secondary" android:textSize="11sp" />
                     </LinearLayout>
                 </LinearLayout>
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:orientation="horizontal">
                     <LinearLayout style="@style/GnssTile" android:layout_weight="1">
                         <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="卫星信号" />
                         <TextView android:id="@+id/link_sig" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="—" />
                         <TextView android:id="@+id/link_sig_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:singleLine="true" android:text="" android:textColor="@color/text_secondary" android:textSize="11sp" />
                     </LinearLayout>
-                    <LinearLayout style="@style/GnssTile" android:layout_marginLeft="10dp" android:layout_weight="1">
+                    <LinearLayout style="@style/GnssTile" android:layout_marginLeft="8dp" android:layout_weight="1">
                         <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="参与定位" />
                         <TextView android:id="@+id/link_sats" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0/0" />
                         <TextView android:id="@+id/link_sats_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:singleLine="true" android:text="参与 / 可见" android:textColor="@color/text_secondary" android:textSize="11sp" />

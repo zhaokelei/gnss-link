@@ -21,6 +21,7 @@ import top.wxip.gpslink.core.DeepNavTest
 import top.wxip.gpslink.core.DeviceDiagnostics
 import top.wxip.gpslink.core.LinkBus
 import top.wxip.gpslink.core.Prefs
+import top.wxip.gpslink.mock.InjectionProfile
 import top.wxip.gpslink.mock.MockLocationEngine
 import top.wxip.gpslink.mock.ShizukuHelper
 import top.wxip.gpslink.ui.UiFx
@@ -48,6 +49,16 @@ class DeepTestActivity : AppCompatActivity() {
     @Volatile
     private var lastStatusText = ""
     private var showReport = false
+
+    /** 概览分段折叠：默认全部展开，点标题行可收起（键：advice / dyn / check） */
+    private val collapsedSections = mutableSetOf<String>()
+    private val sectionCards = ArrayList<SectionCard>()
+
+    private class SectionCard(
+        val key: String,
+        val arrow: TextView?,
+        val body: List<View>
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         delegate.localNightMode = nightModeOf(Prefs.loadTheme(this))
@@ -104,16 +115,70 @@ class DeepTestActivity : AppCompatActivity() {
             showReport = id == R.id.deep_tab_report
             applyTabs()
         }
-        findViewById<TextView>(R.id.deep_report_text)?.movementMethod =
-            android.text.method.ScrollingMovementMethod.getInstance()
+        // 报告文本随外层 ScrollView 整体滚动：去掉原来的固定 maxHeight + 内部 ScrollingMovementMethod
+        // （会抢走触摸手势导致滑不到底部、长行横向被裁切）；关闭横向滚动让长行自动换行
+        findViewById<TextView>(R.id.deep_report_text)?.setHorizontallyScrolling(false)
         val model = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
         findViewById<TextView>(R.id.deep_model)?.text = model
+        // 概览三段卡片（结论 / 4 策略实测 / 硬件与体检）支持点击标题折叠展开
+        setupSectionCollapse()
         // 按当前状态（检测中 / 已有结果 / 初始）重放界面；布局重排后同样调用
         restoreTabs()
         when {
             running -> renderRunningUi()
             lastOutcome != null -> renderOutcome(lastOutcome!!)
         }
+    }
+
+    /** 绑定概览三段卡片的折叠（卡片根 tag=deep_card_xxx，头部 tag=deep_card_xxx_hdr） */
+    private fun setupSectionCollapse() {
+        sectionCards.clear()
+        val root = findViewById<View>(android.R.id.content) ?: return
+        val defs = listOf(
+            Triple("advice", R.id.deep_advice_arrow, "deep_card_advice"),
+            Triple("dyn", R.id.deep_dyn_arrow, "deep_card_dyn"),
+            Triple("check", R.id.deep_check_arrow, "deep_card_check")
+        )
+        for ((key, arrowId, cardTag) in defs) {
+            val card = findByTag(root, cardTag) ?: continue
+            val header = if (card is android.view.ViewGroup) {
+                (0 until card.childCount).map { card.getChildAt(it) }
+                    .firstOrNull { it.tag == "${cardTag}_hdr" } ?: card
+            } else card
+            val body = if (card is android.view.ViewGroup) {
+                (0 until card.childCount).map { card.getChildAt(it) }.filter { it !== header }
+            } else emptyList()
+            sectionCards.add(SectionCard(key, findViewById<TextView>(arrowId), body))
+            header.setOnClickListener { toggleSection(key) }
+        }
+        applySections()
+    }
+
+    private fun toggleSection(key: String) {
+        if (!collapsedSections.add(key)) collapsedSections.remove(key)
+        applySections()
+    }
+
+    private fun applySections() {
+        for (c in sectionCards) {
+            val collapsed = c.key in collapsedSections
+            c.arrow?.let { a ->
+                val label = if (collapsed) "▸" else "▾"
+                if (a.text.toString() != label) a.text = label
+            }
+            for (v in c.body) {
+                val target = if (collapsed) View.GONE else View.VISIBLE
+                if (v.visibility != target) v.visibility = target
+            }
+        }
+    }
+
+    private fun findByTag(v: View, tag: String): View? {
+        if (v.tag == tag) return v
+        if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) findByTag(v.getChildAt(i), tag)?.let { return it }
+        }
+        return null
     }
 
     private fun restoreTabs() {
@@ -216,8 +281,12 @@ class DeepTestActivity : AppCompatActivity() {
         val bar = findViewById<android.widget.ProgressBar>(R.id.deep_progress)
         bar?.progress = DeepNavTest.TOTAL_STEPS
         findViewById<Button>(R.id.btn_deep_cancel)?.visibility = View.GONE
-        findViewById<Button>(R.id.btn_deep_rerun)?.isEnabled = true
+        findViewById<Button>(R.id.btn_deep_rerun)?.apply {
+            isEnabled = true
+            text = "重新检测"
+        }
         val full = o.usedMock && o.strategies.any { it.state != DeepNavTest.StrategyState.SKIPPED }
+        val okAny = o.strategies.any { it.state == DeepNavTest.StrategyState.OK }
 
         val title = findViewById<TextView>(R.id.deep_status_title)
         val status = findViewById<TextView>(R.id.deep_status_text)
@@ -227,11 +296,11 @@ class DeepTestActivity : AppCompatActivity() {
         // 徽章
         findViewById<TextView>(R.id.deep_badge)?.apply {
             text = when {
-                full && o.strategies.any { it.state == DeepNavTest.StrategyState.OK } -> "检测完成"
-                full -> "检测完成 · 需调整"
-                else -> "仅完成只读检测"
+                full && okAny -> "完全支持导航"
+                full -> "部分支持导航"
+                else -> "仅只读检测"
             }
-            val ok = full && o.strategies.any { it.state == DeepNavTest.StrategyState.OK }
+            val ok = full && okAny
             setTextColor(ContextCompat.getColor(context, if (ok) R.color.ok else R.color.warn))
             setBackgroundResource(if (ok) R.drawable.bg_tag_ok else R.drawable.bg_tag_warn)
         }
@@ -247,7 +316,7 @@ class DeepTestActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.deep_kv_gps)?.text = gpsText
         val fusedText = when {
             !full -> "未测"
-            o.strategies.any { it.state == DeepNavTest.StrategyState.OK } -> "正常"
+            okAny -> "通过"
             o.strategies.any { it.state == DeepNavTest.StrategyState.PARTIAL } -> "部分"
             else -> "未通过"
         }
@@ -309,28 +378,51 @@ class DeepTestActivity : AppCompatActivity() {
                     append(" · 跟随 ").append(r.followSteps).append("/").append(r.totalSteps)
                     if (r.maxOffsetM >= 0) append(" · 最大偏差 ").append("%.0f m".format(java.util.Locale.US, r.maxOffsetM))
                 }
-                host?.addView(makeResultRow(mark, color, r.profile.label, r.note, metrics))
+                host?.addView(makeResultRow(
+                    mark, color, r.profile.label, r.note, metrics,
+                    if (r.state == DeepNavTest.StrategyState.SKIPPED) null else r.profile
+                ))
             }
         }
 
-        // 体检项列表
+        // 体检项列表：按竞品分组展示（硬件框架与通道槽位详情 / 传感器与已安装地图 / 权限、保活与干扰源体检）
         val checkHost = findViewById<LinearLayout>(R.id.deep_check_list)
         checkHost?.removeAllViews()
-        o.checks.forEach { item ->
-            val color = when (item.status) {
-                DeviceDiagnostics.Status.OK -> R.color.ok
-                DeviceDiagnostics.Status.WARN -> R.color.warn
-                DeviceDiagnostics.Status.BAD -> R.color.error
-                DeviceDiagnostics.Status.INFO -> R.color.text_secondary
+        fun isSlotKey(key: String): Boolean =
+            key == "env.android" || key == "hw.gps" || key == "hw.gnss" ||
+                key.startsWith("loc.") || key.startsWith("mock.") || key.startsWith("slot.")
+        fun isSensorKey(key: String): Boolean = key == "hw.sensors" || key == "env.maps"
+        val slotItems = o.checks.filter { isSlotKey(it.key) }
+        val sensorItems = o.checks.filter { !isSlotKey(it.key) && isSensorKey(it.key) }
+        val permItems = o.checks.filter { !isSlotKey(it.key) && !isSensorKey(it.key) }
+        fun addCheckGroup(groupTitle: String, items: List<DeviceDiagnostics.Item>) {
+            if (items.isEmpty()) return
+            checkHost?.addView(TextView(this).apply {
+                text = groupTitle
+                textSize = 13f
+                setTypeface(typeface, Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                setPadding(0, dp(10f), 0, dp(2f))
+            })
+            items.forEach { item ->
+                val color = when (item.status) {
+                    DeviceDiagnostics.Status.OK -> R.color.ok
+                    DeviceDiagnostics.Status.WARN -> R.color.warn
+                    DeviceDiagnostics.Status.BAD -> R.color.error
+                    DeviceDiagnostics.Status.INFO -> R.color.text_secondary
+                }
+                val mark = when (item.status) {
+                    DeviceDiagnostics.Status.OK -> "✓"
+                    DeviceDiagnostics.Status.WARN -> "!"
+                    DeviceDiagnostics.Status.BAD -> "✕"
+                    DeviceDiagnostics.Status.INFO -> "i"
+                }
+                checkHost?.addView(makeCheckRow(mark, color, item.title, item.detail))
             }
-            val mark = when (item.status) {
-                DeviceDiagnostics.Status.OK -> "✓"
-                DeviceDiagnostics.Status.WARN -> "!"
-                DeviceDiagnostics.Status.BAD -> "✕"
-                DeviceDiagnostics.Status.INFO -> "i"
-            }
-            checkHost?.addView(makeCheckRow(mark, color, item.title, item.detail))
         }
+        addCheckGroup("硬件框架与通道槽位详情", slotItems)
+        addCheckGroup("传感器与已安装地图", sensorItems)
+        addCheckGroup("权限、保活与干扰源体检", permItems)
 
         // 报告
         findViewById<TextView>(R.id.deep_report_text)?.text = o.report
@@ -338,7 +430,7 @@ class DeepTestActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btn_deep_share)?.isEnabled = true
         findViewById<Button>(R.id.btn_deep_apply)?.apply {
             isEnabled = o.recommended != null
-            text = if (o.recommended != null) "把「${o.recommended!!.label}」设为当前注入档案" else "把推荐档案设为当前注入档案"
+            text = if (o.recommended != null) "应用：${o.recommended!!.label}（推荐）" else "暂无推荐档案"
         }
         findViewById<View>(R.id.deep_summary_card)?.let { UiFx.popIn(it) }
     }
@@ -375,16 +467,22 @@ class DeepTestActivity : AppCompatActivity() {
         return row
     }
 
-    /** 单个策略结果行：状态点 + 策略名/说明 + 右侧指标 */
-    private fun makeResultRow(mark: String, colorRes: Int, title: String, note: String, metrics: String): View {
+    /** 单个策略结果行：状态点 + 策略名/说明 + 右侧指标 +「设为当前注入档案」按钮（实测通过的策略可一键应用） */
+    private fun makeResultRow(
+        mark: String, colorRes: Int, title: String, note: String, metrics: String,
+        profile: InjectionProfile? = null
+    ): View {
         val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            orientation = LinearLayout.VERTICAL
             setPadding(dp(10f), dp(8f), dp(10f), dp(8f))
             setBackgroundResource(R.drawable.bg_tile)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = dp(6f) }
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
         val dot = TextView(this).apply {
             text = mark
@@ -418,11 +516,33 @@ class DeepTestActivity : AppCompatActivity() {
             gravity = Gravity.END
             setTextColor(ContextCompat.getColor(context, colorRes))
             setPadding(dp(8f), 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            )
         }
-        row.addView(dot)
-        row.addView(mid)
-        row.addView(right)
+        top.addView(dot)
+        top.addView(mid)
+        top.addView(right)
+        row.addView(top)
+        if (profile != null) {
+            val used = Prefs.loadInjectProfile(this) == profile.key
+            val btn = android.widget.Button(this).apply {
+                text = if (used) "当前使用中" else "设为当前注入档案"
+                textSize = 12f
+                setBackgroundResource(R.drawable.bg_step_btn)
+                setTextColor(ContextCompat.getColor(context, if (used) R.color.text_secondary else R.color.brand))
+                isEnabled = !used
+                setPadding(dp(12f), 0, dp(12f), 0)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, dp(36f)
+                ).apply {
+                    topMargin = dp(6f)
+                    leftMargin = dp(30f)
+                }
+                setOnClickListener { applyInjectionProfile(profile) }
+            }
+            row.addView(btn)
+        }
         return row
     }
 
@@ -459,11 +579,17 @@ class DeepTestActivity : AppCompatActivity() {
         return row
     }
 
+    /** 应用某个策略的注入档案（逐策略按钮或底部推荐按钮共用）；重绘页面让按钮显示「当前使用中」 */
+    private fun applyInjectionProfile(p: InjectionProfile) {
+        Prefs.saveInjectProfile(this, p.key)
+        LinkBus.log("深度检测：已把注入档案设为「${p.label}」（重新开始接收后生效）")
+        toast("已设为当前注入档案：${p.label}")
+        lastOutcome?.let { renderOutcome(it) }
+    }
+
     private fun applyRecommended() {
         val p = lastOutcome?.recommended ?: return toast("暂无推荐档案，请先完成检测")
-        Prefs.saveInjectProfile(this, p.key)
-        LinkBus.log("深度检测：已把推荐档案「${p.label}」设为当前注入档案（重新开始接收后生效）")
-        toast("已设为当前注入档案：${p.label}")
+        applyInjectionProfile(p)
     }
 
     private fun copyReport() {

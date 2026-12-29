@@ -337,10 +337,11 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:background">@drawable/bg_tile</item>
         <item name="android:orientation">vertical</item>
-        <item name="android:paddingLeft">12dp</item>
-        <item name="android:paddingTop">10dp</item>
-        <item name="android:paddingRight">12dp</item>
-        <item name="android:paddingBottom">10dp</item>
+        <!-- 紧凑化：上下内边距 10→6dp、左右 12→10dp，不精简任何数据，同屏可展示更多瓦片 -->
+        <item name="android:paddingLeft">10dp</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:paddingRight">10dp</item>
+        <item name="android:paddingBottom">6dp</item>
     </style>
 
     <style name="GnssTileKey">
@@ -355,7 +356,7 @@
         <item name="android:textStyle">bold</item>
         <item name="android:singleLine">true</item>
         <item name="android:ellipsize">end</item>
-        <item name="android:layout_marginTop">3dp</item>
+        <item name="android:layout_marginTop">2dp</item>
     </style>
 
     <!-- 诊断报告正文：等宽、可滚动 -->

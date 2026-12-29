@@ -61,13 +61,15 @@ object DeviceModel {
         val rom = detectRom(vendorKey)
         val deviceType = if (isTablet) "平板 / 车机" else "手机"
 
+        // 推荐原则（按设备能力 + 使用场景）：
+        //  - 无 GPS 模块的接收端（只有网络定位可用）：推荐「无 GPS 平板兼容」（network + fused），不依赖 gps 槽位；
+        //  - 有 GPS 硬件、要用发送端数据顶替本机定位的接收端：推荐「融合直通优先」（fused + gps，
+        //    Android 12 以下系统没有 fused 时自动退回 gps + network），只写 gps 容易被融合/网络定位拉回。
         val (rec, reason) = when {
-            !hasGps -> InjectionProfile.NO_GNSS_COMPAT to "本机没有 GPS 硬件框架，使用无 GPS 平板兼容档案（network + fused）"
-            vendorKey == "vivo" -> InjectionProfile.GPS_ONLY to "vivo/iQOO 优先纯 GPS 透传，减少系统融合定位卡首帧与拉回"
-            vendorKey == "huawei" || vendorKey == "honor" -> InjectionProfile.STANDARD_GNSS to "华为/荣耀优先标准 GNSS（gps + network）"
-            vendorKey == "xiaomi" -> InjectionProfile.AUTO to "小米/Redmi 按是否有 GPS 框架自适应（智能适配）"
-            isTablet -> InjectionProfile.GPS_ONLY to "平板优先纯 GPS 透传，避免融合通道抢位置"
-            else -> InjectionProfile.AUTO to "按是否有 GPS 框架自适应（智能适配）"
+            !hasGps -> InjectionProfile.NO_GNSS_COMPAT to
+                "本机无 GPS 模块（仅网络定位可用）：推荐「无 GPS 平板兼容」（network + fused），不依赖 gps 槽位"
+            else -> InjectionProfile.FUSED_PRIORITY to
+                "本机有 GPS 硬件且要用发送端数据顶替本机定位：推荐「融合直通优先」（fused + gps，低版本自动退回 gps + network），避免只写 gps 被融合/网络定位拉回"
         }
 
         val steps = buildSteps(vendorKey, hasGps, isTablet, rom)
@@ -170,33 +172,33 @@ object DeviceModel {
                 list.add("多任务界面下拉锁定本应用卡片")
                 list.add("i 管家 → 应用管理 → 权限管理 → 开启「自启动」")
                 list.add("设置 → 位置信息 → 关闭「WLAN/蓝牙扫描」")
-                list.add("优先使用「纯 GPS 透传」档案；可用分屏同开本应用与地图验证是否后台冻结")
+                list.add("优先使用深度检测推荐的「融合直通优先」档案；可用分屏同开本应用与地图验证是否后台冻结")
             }
             "xiaomi" -> {
                 list.add("应用设置 → 省电策略 → 设为「无限制」")
                 list.add("开启「自启动」；必要时开启「后台弹出界面」权限")
                 list.add("开发者选项 → 打开「USB 调试（安全设置）」，避免应用层注入被系统拦截")
                 list.add("设置 → 位置信息 → 关闭「WLAN/蓝牙扫描」")
-                list.add("优先用「智能适配」档案；地图不跟随可换「标准 GNSS」再试")
+                list.add("优先用深度检测推荐的「融合直通优先」档案；地图不跟随可换「标准 GNSS」再试")
             }
             "huawei", "honor" -> {
                 list.add("应用启动管理 → 改为「手动管理」，允许自启动 / 关联启动 / 后台活动")
                 list.add("电池 → 更多电池设置 → 开启「休眠时始终保持网络连接」")
                 list.add("设置 → 位置信息 → 关闭「WLAN/蓝牙扫描」")
                 list.add("高德若过滤模拟位置可改用百度地图或花瓣地图核对")
-                list.add("推荐「标准 GNSS」或「纯 GPS 透传」档案")
+                list.add("推荐「融合直通优先」档案（低版本自动退回 gps+network）")
             }
             "oppo" -> {
                 list.add("电池 → 应用耗电管理 → 允许「后台运行」并开启「自启动」")
                 list.add("最近任务界面锁定本应用卡片")
                 list.add("设置 → 位置信息 → 关闭「WLAN/蓝牙扫描」")
-                list.add("优先「标准 GNSS」；若蓝点被拉回再改「纯 GPS 透传」")
+                list.add("优先「融合直通优先」；若蓝点被拉回再看深度检测实测推荐")
             }
             "samsung" -> {
                 list.add("电池 → 后台使用限制 → 把本应用加入「从不自动休眠的应用」")
                 list.add("关闭「自适应电池」对本应用的限制（如已开启）")
                 list.add("设置 → 位置信息 → 关闭「WLAN/蓝牙扫描」")
-                list.add("推荐「智能适配」或「标准 GNSS」档案")
+                list.add("推荐「融合直通优先」档案")
             }
             "lenovo" -> {
                 list.add("安全中心 → 自启动管理 → 允许本应用自启动")
@@ -206,11 +208,11 @@ object DeviceModel {
             else -> {
                 list.add("电池优化设为「不受限制」，允许后台运行与自启动")
                 list.add("设置 → 位置信息 → 关闭「WLAN/蓝牙扫描」")
-                list.add("优先使用「智能适配」档案，不跟随再尝试「纯 GPS 透传」")
+                list.add("优先使用深度检测推荐的档案，不跟随再按实测结果切换")
             }
         }
         if (!hasGps) {
-            list.add(0, "本机没有 GPS 硬件：请务必使用「无 GPS 平板兼容」档案，并搭配手机版地图")
+            list.add(0, "本机没有 GPS 模块：请务必使用「无 GPS 平板兼容」档案（network + fused），并搭配手机版地图")
         } else if (isTablet) {
             list.add("平板/车机形态：建议常驻前台或开启「后台保活（悬浮窗 + 常驻通知）」")
         }

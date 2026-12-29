@@ -4,7 +4,7 @@
     <color name="brand">#6D3EEF</color>
     <color name="brand_dark">#5226C9</color>
     <color name="brand_light">#9B6BFF</color>
-    <color name="brand_container">#EFE9FF</color>
+    <color name="brand_container">#DDD2FF</color>
 
     <!-- 页面背景与卡片（瓷白偏紫） -->
     <color name="bg_top">#F1F0FA</color>
@@ -12,8 +12,8 @@
     <color name="bg_bottom">#FAF9FF</color>
     <color name="surface">#F1F0FA</color>
     <color name="card">#FFFFFF</color>
-    <color name="stroke">#E7E3F6</color>
-    <color name="divider">#EFECF9</color>
+    <color name="stroke">#DBD4EF</color>
+    <color name="divider">#E2DDF3</color>
 
     <!-- 文字 -->
     <color name="text_primary">#1C1B2E</color>
@@ -30,7 +30,7 @@
     <color name="ok_bg">#E3F7F0</color>
     <color name="warn_bg">#FDF3E2</color>
     <color name="error_bg">#FDECEC</color>
-    <color name="idle_bg">#F0EEF7</color>
+    <color name="idle_bg">#E9E5F6</color>
 
     <!-- 运行中按钮：绿色实心，与「未开始」的紫色主按钮明确区分 -->
     <color name="running">#12A06B</color>
@@ -48,12 +48,13 @@
     <color name="hero_error">#FF8A8A</color>
     <color name="hero_text_dark">#1B103A</color>
 
-    <!-- 信息瓦片底色 -->
-    <color name="tile_bg">#F5F3FD</color>
+    <!-- 信息瓦片底色与描边（白天模式下与白色卡片拉开分界） -->
+    <color name="tile_bg">#EAE6F8</color>
+    <color name="tile_stroke">#D6CFEF</color>
 
     <!-- 功能色 -->
-    <color name="pill_bg">#F0EEF7</color>
-    <color name="field_bg">#F6F4FD</color>
+    <color name="pill_bg">#E9E5F6</color>
+    <color name="field_bg">#EFEBFA</color>
     <color name="log_bg">#F6F4FD</color>
     <color name="log_text">#49465F</color>
     <color name="sky_circle">#E9E5F7</color>
