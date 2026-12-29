@@ -4,6 +4,7 @@ import android.app.AppOpsManager
 import android.content.Context
 import android.os.Process
 import android.view.View
+import android.widget.LinearLayout
 import android.widget.Button
 import android.widget.RadioButton
 import android.widget.TextView
@@ -145,5 +146,42 @@ class V148UiTest {
         // Shizuku 状态与命令行命令默认收起
         assertEquals(View.GONE, activity.findViewById<View>(R.id.shizuku_state).visibility)
         assertEquals(View.GONE, activity.findViewById<View>(R.id.adb_cmd).visibility)
+    }
+    @Test
+    fun `连接参数卡片在首页且默认折叠可展开`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        val mode = activity.findViewById<View>(R.id.mode)
+        assertTrue("传输方式选择应随连接参数卡片位于首页", mode != null)
+        assertEquals("连接参数默认折叠", View.GONE, mode.visibility)
+        assertEquals("▸", activity.findViewById<TextView>(R.id.conn_arrow).text.toString())
+        val hdr = activity.findViewById<View>(R.id.conn_arrow).parent as View
+        hdr.performClick()
+        assertEquals(View.VISIBLE, mode.visibility)
+        assertEquals("▾", activity.findViewById<TextView>(R.id.conn_arrow).text.toString())
+        // 属于连接页而不是设置页
+        var p: android.view.ViewParent? = mode.parent
+        var inLink = false
+        while (p != null) {
+            if (p is View && p.id == R.id.page_link) { inLink = true; break }
+            p = p.parent
+        }
+        assertTrue("连接参数卡应在 page_link 页面内", inLink)
+    }
+
+    @Test
+    fun `实时状态显示链路质量与定位校验`() {
+        val activity = launch()
+        LinkBus.update {
+            it.copy(
+                running = true, role = Role.RECEIVER, rttMs = 12L, lossPercent = 0.2f,
+                verifyAvailable = true, verifyMock = true, verifyProvider = "network", verifyDeltaM = 0.4
+            )
+        }
+        shadowOf(activity.mainLooper).idle()
+        val sub = activity.findViewById<TextView>(R.id.fix_count_sub).text.toString()
+        assertTrue("应显示 RTT 与丢包，实际：$sub", sub.contains("RTT 12 ms") && sub.contains("0.2%"))
+        val verify = activity.findViewById<TextView>(R.id.verify_line).text.toString()
+        assertTrue("应显示系统回读校验，实际：$verify", verify.contains("mock") && verify.contains("偏差 0.4 m") && verify.contains("network"))
     }
 }

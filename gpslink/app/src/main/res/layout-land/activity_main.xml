@@ -1,0 +1,184 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 横屏主界面：左侧竖向导航栏 + 右侧页面区（竖屏仍用 layout/activity_main.xml 底部导航） -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/bg_app"
+    android:fitsSystemWindows="true"
+    android:orientation="horizontal">
+
+    <LinearLayout
+        android:id="@+id/dock"
+        android:layout_width="76dp"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_dock_side"
+        android:gravity="center_vertical"
+        android:orientation="vertical"
+        android:paddingLeft="4dp"
+        android:paddingTop="14dp"
+        android:paddingRight="4dp"
+        android:paddingBottom="14dp">
+
+        <LinearLayout
+            android:id="@+id/dock_link"
+            style="@style/GnssDockItem"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@string/nav_link"
+                android:duplicateParentState="true"
+                app:srcCompat="@drawable/ic_nav_link"
+                app:tint="@color/nav_text" />
+
+            <TextView
+                style="@style/GnssDockLabel"
+                android:duplicateParentState="true"
+                android:text="@string/nav_link"
+                android:textColor="@color/nav_text" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/dock_sat"
+            style="@style/GnssDockItem"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@string/nav_sat"
+                android:duplicateParentState="true"
+                app:srcCompat="@drawable/ic_nav_sat"
+                app:tint="@color/nav_text" />
+
+            <TextView
+                style="@style/GnssDockLabel"
+                android:duplicateParentState="true"
+                android:text="@string/nav_sat"
+                android:textColor="@color/nav_text" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/dock_access"
+            style="@style/GnssDockItem"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@string/nav_access"
+                android:duplicateParentState="true"
+                app:srcCompat="@drawable/ic_nav_access"
+                app:tint="@color/nav_text" />
+
+            <TextView
+                style="@style/GnssDockLabel"
+                android:duplicateParentState="true"
+                android:text="@string/nav_access"
+                android:textColor="@color/nav_text" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/dock_settings"
+            style="@style/GnssDockItem"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@string/nav_settings"
+                android:duplicateParentState="true"
+                app:srcCompat="@drawable/ic_nav_settings"
+                app:tint="@color/nav_text" />
+
+            <TextView
+                style="@style/GnssDockLabel"
+                android:duplicateParentState="true"
+                android:text="@string/nav_settings"
+                android:textColor="@color/nav_text" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/dock_about"
+            style="@style/GnssDockItem"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <ImageView
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:contentDescription="@string/nav_about"
+                android:duplicateParentState="true"
+                app:srcCompat="@drawable/ic_nav_about"
+                app:tint="@color/nav_text" />
+
+            <TextView
+                style="@style/GnssDockLabel"
+                android:duplicateParentState="true"
+                android:text="@string/nav_about"
+                android:textColor="@color/nav_text" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="0dp"
+        android:layout_height="match_parent"
+        android:layout_weight="1">
+
+        <FrameLayout
+            android:id="@+id/pages"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent">
+
+            <FrameLayout
+                android:id="@+id/page_link"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent">
+                <include layout="@layout/page_link" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/page_sat"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone">
+                <include layout="@layout/page_sat" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/page_access"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone">
+                <include layout="@layout/page_access" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/page_settings"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone">
+                <include layout="@layout/page_settings" />
+            </FrameLayout>
+
+            <FrameLayout
+                android:id="@+id/page_about"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:visibility="gone">
+                <include layout="@layout/page_about" />
+            </FrameLayout>
+        </FrameLayout>
+    </FrameLayout>
+</LinearLayout>

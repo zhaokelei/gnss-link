@@ -635,7 +635,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
     // ---------------------------------------------------------------- 页面卡片折叠
     /** 默认折叠的卡片：注入自检 / Shizuku 增强 / 命令行授权 / 信号链路状态 / 采样能力 / 本机局域网地址 */
-    private val collapsedCards = mutableSetOf("preset", "shizuku", "adb", "sat_link", "probe", "lan")
+    private val collapsedCards = mutableSetOf("conn", "preset", "shizuku", "adb", "sat_link", "probe", "lan")
     private val collapsibleCards = ArrayList<CollapsibleCard>()
 
     private class CollapsibleCard(
@@ -652,6 +652,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         collapsibleCards.clear()
         val root = findViewById<View>(android.R.id.content) ?: return
         val defs = listOf(
+            Triple("conn", R.id.conn_arrow, "card_conn"),
             Triple("preset", R.id.preset_arrow, "card_preset"),
             Triple("shizuku", R.id.shizuku_arrow, "card_shizuku"),
             Triple("adb", R.id.adb_arrow, "card_adb"),
@@ -778,9 +779,12 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
      */
     private fun renderRunState(running: Boolean, role: String) {
         val receive = role == "RECEIVER" || uiRole == "receiver"
+        val prevState = lastRunState
+        lastRunState = running
         // 开始/停止合并到同一个主按钮：独立 stop 按钮隐藏，不再并排占用位置
         findViewById<Button>(R.id.stop)?.visibility = View.GONE
-        findViewById<Button>(R.id.start).apply {
+        val startBtn = findViewById<Button>(R.id.start)
+        startBtn.apply {
             if (running) {
                 setBackgroundResource(R.drawable.bg_btn_danger)
                 setTextColor(ContextCompat.getColor(context, R.color.hero_text))
@@ -797,6 +801,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 }
             }
         }
+        // 运行态切换反馈（开始 ↔ 停止）：主按钮轻弹一次，给明确的状态切换提示
+        if (prevState != null && prevState != running) UiFx.pulse(startBtn)
         // 运行中锁定连接参数输入（房间码/端口/对端 IP/传输方式）：服务启动后不再读取新值，
         // 避免改了输入框不生效、二维码显示与实际监听端口不一致
         applyConnInputsEnabled(running)
@@ -2525,14 +2531,17 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                     visibility = View.GONE
                     isEnabled = running
                 }
+                val badgeText = when {
+                    !running -> "未运行"
+                    paused -> "注入中 · 接收暂停"
+                    bridging -> "断链保持"
+                    waiting -> if (role == "RECEIVER") "等待发送端" else "等待接收端"
+                    else -> "运行中"
+                }
+                val badgeChanged = lastBadgeText.isNotEmpty() && lastBadgeText != badgeText
+                lastBadgeText = badgeText
                 findViewById<TextView>(R.id.state_badge).apply {
-                    text = when {
-                        !running -> "未运行"
-                        paused -> "注入中 · 接收暂停"
-                        bridging -> "断链保持"
-                        waiting -> if (role == "RECEIVER") "等待发送端" else "等待接收端"
-                        else -> "运行中"
-                    }
+                    text = badgeText
                     setTextColor(
                         ContextCompat.getColor(
                             context,
@@ -2552,6 +2561,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                             else -> R.drawable.bg_tag_ok
                         }
                     )
+                    // 状态反馈动效：等待对端时随状态刷新脉冲（替代无限发现脉冲，不会泄漏耗电）；
+                    // 其它状态文本真正变化时闪入一次
+                    if (running && waiting) UiFx.pulse(this)
+                    else if (badgeChanged) UiFx.flashBadge(this)
                 }
                 findViewById<TextView>(R.id.link_ip).text = d.optString("localIp").ifBlank { "—" }
                 refreshQrCard(running)
@@ -2566,6 +2579,29 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                         d.optDouble("accuracy", 0.0)
                     )
                 findViewById<TextView>(R.id.fix_count).text = d.optLong("fixCount", 0L).toString()
+                // 链路质量（RTT / 丢包）并入「帧数」瓦片副文本；定位校验（系统回读）并入「坐标」瓦片下方
+                val rtt = d.optLong("rttMs", -1L)
+                val loss = d.optDouble("lossPercent", 0.0)
+                findViewById<TextView>(R.id.fix_count_sub)?.text =
+                    (if (rtt >= 0) "RTT ${rtt} ms" else "RTT —") +
+                        " · 丢包 " + "%.1f%%".format(java.util.Locale.US, loss)
+                val verifyOk = d.optBoolean("verifyAvailable")
+                val verifyMock = d.optBoolean("verifyMock")
+                val vProv = d.optString("verifyProvider")
+                val vDelta = d.optDouble("verifyDeltaM", -1.0)
+                findViewById<TextView>(R.id.verify_line)?.apply {
+                    text = if (verifyOk)
+                        "系统回读：${if (verifyMock) "mock ✓" else "非 mock"}" +
+                            (if (vProv.isNotBlank()) " · $vProv" else "") +
+                            (if (vDelta >= 0) " · 偏差 %.1f m".format(java.util.Locale.US, vDelta) else "")
+                    else "系统回读：等待注入后校验"
+                    setTextColor(
+                        ContextCompat.getColor(
+                            context,
+                            if (verifyOk && verifyMock) R.color.ok else R.color.text_secondary
+                        )
+                    )
+                }
                 // 接收端房间码被自动对齐为发送端房间码后，同步刷新输入框与卡片显示
                 if (running && d.optString("role") == "RECEIVER") {
                     val curSid = Prefs.loadSend(this).sid
@@ -3085,6 +3121,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
     /** 二维码卡片是否折叠（默认展开；配对完成后可收起省空间） */
     private var qrCollapsed = false
+
+    /** 上次状态徽章文本 / 运行态：用于只在真正变化时触发闪入 / 主按钮切换反馈 */
+    private var lastBadgeText = ""
+    private var lastRunState: Boolean? = null
 
     /** 首次启动正在等待系统定位权限框返回：期间不显示「被系统禁止弹窗」横幅，避免误导与重复提示 */
     private var firstLaunchRequestInFlight = false
