@@ -107,7 +107,9 @@ object LinkBus {
     }
 
     fun log(msg: String) {
-        val line = fmt.format(Date()) + "  " + msg
+        // SimpleDateFormat 非线程安全：发送线程、接收线程与主线程都会调用 log()，必须同步格式化
+        val stamp = synchronized(fmt) { fmt.format(Date()) }
+        val line = stamp + "  " + msg
         main.post { observers.forEach { it.onLog(line) } }
     }
 

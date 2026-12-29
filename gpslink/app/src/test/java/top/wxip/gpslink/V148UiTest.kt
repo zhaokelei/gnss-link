@@ -1,0 +1,111 @@
+package top.wxip.gpslink
+
+import android.app.AppOpsManager
+import android.content.Context
+import android.os.Process
+import android.view.View
+import android.widget.Button
+import android.widget.TextView
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import top.wxip.gpslink.core.LinkBus
+import top.wxip.gpslink.core.Role
+
+/** 1.4.8 交互与布局改动回归 */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [33])
+class V148UiTest {
+
+    @After
+    fun tearDown() {
+        LinkBus.reset()
+    }
+
+    private fun launch(): MainActivity =
+        Robolectric.buildActivity(MainActivity::class.java).setup().get()
+
+    @Test
+    fun `发送端未连接时显示等待接收端且对端为未连接`() {
+        val activity = launch()
+        LinkBus.update { it.copy(running = true, role = Role.SENDER, online = false, peer = "") }
+        shadowOf(activity.mainLooper).idle()
+        assertEquals("等待接收端", activity.findViewById<TextView>(R.id.state_badge).text.toString())
+        assertEquals("未连接", activity.findViewById<TextView>(R.id.link_peer).text.toString())
+    }
+
+    @Test
+    fun `发送端模拟位置步骤显示可跳过且按钮禁用`() {
+        // Robolectric 默认 AppOps 允许模拟位置；这里显式改为禁止，模拟真机未授权状态
+        val app = RuntimeEnvironment.getApplication()
+        val ops = app.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
+        Shadows.shadowOf(ops).setMode(
+            AppOpsManager.OPSTR_MOCK_LOCATION, Process.myUid(), app.packageName, AppOpsManager.MODE_ERRORED
+        )
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        val btn = activity.findViewById<Button>(R.id.step_mock_btn)
+        assertEquals("可跳过", btn.text.toString())
+        assertFalse("发送端无需模拟位置授权，按钮应禁用避免误导", btn.isEnabled)
+    }
+
+    @Test
+    fun `二维码卡片支持折叠展开`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        val card = activity.findViewById<View>(R.id.qr_card)
+        assertTrue("缺少二维码折叠容器 qr_body", activity.findViewById<View>(R.id.qr_body) != null)
+        val toggle = activity.findViewById<Button>(R.id.btn_qr_toggle)
+        // 卡片默认隐藏时点击不应崩溃/不应切换
+        toggle.performClick()
+        assertEquals("收起 ▴", toggle.text.toString())
+        // 手动显示卡片后点击切换文案
+        card.visibility = View.VISIBLE
+        toggle.performClick()
+        assertEquals("展开 ▾", toggle.text.toString())
+        toggle.performClick()
+        assertEquals("收起 ▴", toggle.text.toString())
+    }
+
+    @Test
+    fun `设置页分组默认可折叠且点击标题切换`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        val dataTitle = activity.findViewById<TextView>(R.id.group_data)
+        val diagTitle = activity.findViewById<TextView>(R.id.group_diag)
+        val connTitle = activity.findViewById<TextView>(R.id.group_conn)
+        assertTrue("数据记录默认折叠", dataTitle.text.toString().contains("▸"))
+        assertTrue("诊断与维护默认折叠", diagTitle.text.toString().contains("▸"))
+        assertTrue("连接与配对默认展开", connTitle.text.toString().contains("▾"))
+        diagTitle.performClick()
+        shadowOf(activity.mainLooper).idle()
+        assertTrue("点击后诊断与维护应展开", diagTitle.text.toString().contains("▾"))
+        diagTitle.performClick()
+        assertTrue("再次点击应收起", diagTitle.text.toString().contains("▸"))
+    }
+
+    @Test
+    fun `高级参数卡片标明仅接收端生效`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        val tag = activity.findViewById<TextView>(R.id.advanced_scope_tag)
+        assertTrue(tag != null && tag.text.toString().contains("仅接收端"))
+    }
+
+    @Test
+    fun `实时状态卫星信号行两个瓦片结构对齐`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        assertTrue(activity.findViewById<View>(R.id.link_sig_sub) != null)
+        assertTrue("参与定位瓦片应有副文本与左侧等高", activity.findViewById<View>(R.id.link_sats_sub) != null)
+    }
+}

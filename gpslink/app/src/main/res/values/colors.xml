@@ -17,8 +17,8 @@
 
     <!-- 文字 -->
     <color name="text_primary">#18223A</color>
-    <color name="text_secondary">#8A94A8</color>
-    <color name="text_tertiary">#AAB3C4</color>
+    <color name="text_secondary">#556176</color>
+    <color name="text_tertiary">#626E84</color>
     <color name="text_on_brand">#FFFFFF</color>
 
     <!-- 状态色 -->
@@ -54,7 +54,7 @@
     <color name="log_text">#4A5568</color>
     <color name="sky_circle">#E4EAF4</color>
     <color name="sky_cross">#DDE5F1</color>
-    <color name="sky_label">#9AA6BA</color>
+    <color name="sky_label">#5C6878</color>
 
     <!-- 卫星星座配色 -->
     <color name="sat_gps">#3B82F6</color>

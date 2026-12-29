@@ -31,6 +31,7 @@ import top.wxip.gpslink.MainActivity
 import top.wxip.gpslink.R
 import top.wxip.gpslink.core.FrameKeepAlive
 import top.wxip.gpslink.core.LinkBus
+import top.wxip.gpslink.core.LinkReady
 import top.wxip.gpslink.core.LocationFrame
 import top.wxip.gpslink.core.NetInfo
 import top.wxip.gpslink.core.Nmea
@@ -626,11 +627,8 @@ class SendService : Service(), LocationListener {
             )
         }
 
-        if (useBt) {
-            if (bt?.connected != true) return
-        } else if (peer == null) {
-            return
-        }
+        // 按当前链路类型判断是否已连接：BLE 看 ble?.connected，RFCOMM 看 bt?.connected，UDP 看 peer
+        if (!linkReady()) return
         val seqNo = ++seq
         val payload = frame.toJson(sid, seqNo).toString().toByteArray(Charsets.UTF_8)
         lastLocPayload = payload
@@ -663,6 +661,14 @@ class SendService : Service(), LocationListener {
             okLog = TelemetryLog.sendOk(seqNo, frame.lat, frame.lon, frame.accuracy, frame.speed, currentTargetLabel()) + " · 保活重发"
         )
     }
+
+    /** 当前发送链路是否已连接（BLE / RFCOMM / UDP 各自判断，避免 BLE 误用 RFCOMM 的连接状态） */
+    private fun linkReady(): Boolean = LinkReady.isReady(
+        link = link,
+        btConnected = bt?.connected == true,
+        bleConnected = ble?.connected == true,
+        hasPeer = peer != null
+    )
 
     /** 发送去向的可读标签（用于发送成功日志） */
     private fun currentTargetLabel(): String = when {
@@ -887,19 +893,20 @@ class SendService : Service(), LocationListener {
             val rate = sentInWindow.toFloat()
             sentInWindow = 0
 
-            val online = if (useBt) {
-                bt?.connected == true
-            } else {
+            val online = if (link == "udp") {
                 peer != null && System.currentTimeMillis() - peerSeenAt < 6000
+            } else {
+                linkReady()
             }
 
             // 卫星快照每 2 秒发一次，不跟定位帧同频 —— 它变化慢，没必要每帧都发
             val nowMs = System.currentTimeMillis()
-            val linked = if (useBt) bt?.connected == true else peer != null
+            val linked = linkReady()
             // 源定位停更保活：已连接时检查是否需要重发最近一帧，避免接收端误判为断链
             if (linked) keepAliveResendIfNeeded(nowMs)
-            // 卫星快照每秒同步一次（原来 2 秒，接收端看起来明显滞后）；连上对端瞬间也会立即补发
-            if (linked && latestSats.isNotEmpty() && nowMs - lastSatSentAt >= 1000) {
+            // 卫星快照每秒同步一次（原来 2 秒，接收端看起来明显滞后）；连上对端瞬间也会立即补发。
+            // BLE 带宽有限（每帧要拆多片），优先保证定位帧实时，不做周期卫星同步。
+            if (linked && link != "ble" && latestSats.isNotEmpty() && nowMs - lastSatSentAt >= 1000) {
                 sendSatsNow()
             }
 

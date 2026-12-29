@@ -43,13 +43,46 @@ class DeepTestActivity : AppCompatActivity() {
     @Volatile
     private var cancelled = false
     private var lastOutcome: DeepNavTest.Outcome? = null
+    @Volatile
+    private var lastStep = 0
+    @Volatile
+    private var lastStatusText = ""
+    private var showReport = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         delegate.localNightMode = nightModeOf(Prefs.loadTheme(this))
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.activity_deep_test)
-        top.wxip.gpslink.ui.UiFx.protectKitKatFromEllipsize(window.decorView)
+        bindViews()
+        UiFx.bindPressFeedback(window.decorView)
+        // 进页面自动跑一次；横竖屏切换走 onConfigurationChanged 重排，不会回到这里重复检测
+        window.decorView.post {
+            if (!running && lastOutcome == null && !isFinishing && !isDestroyed) startTest()
+        }
+    }
 
+    /**
+     * 横竖屏切换 / 系统夜间模式变化时不重建 Activity（manifest 已声明 configChanges），
+     * 这里重新加载布局并重放当前进度或检测结果，避免检测进行到一半被中断重跑。
+     */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        try {
+            bindViews()
+            UiFx.bindPressFeedback(window.decorView)
+        } catch (t: Throwable) {
+            android.util.Log.w("DeepTestActivity", "onConfigurationChanged failed", t)
+        }
+    }
+
+    override fun onDestroy() {
+        cancelled = true
+        super.onDestroy()
+    }
+
+    /** 加载布局并绑定所有控件监听；onCreate 与 onConfigurationChanged 共用，重复调用安全 */
+    private fun bindViews() {
+        setContentView(R.layout.activity_deep_test)
+        UiFx.protectKitKatFromEllipsize(window.decorView)
         findViewById<TextView>(R.id.deep_back)?.setOnClickListener { finish() }
         findViewById<Button>(R.id.btn_deep_cancel)?.setOnClickListener {
             if (running) {
@@ -68,23 +101,53 @@ class DeepTestActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btn_deep_copy)?.setOnClickListener { copyReport() }
         findViewById<Button>(R.id.btn_deep_share)?.setOnClickListener { shareReport() }
         findViewById<RadioGroup>(R.id.deep_tabs)?.setOnCheckedChangeListener { _, id ->
-            val overview = id != R.id.deep_tab_report
-            findViewById<View>(R.id.deep_overview)?.visibility = if (overview) View.VISIBLE else View.GONE
-            findViewById<View>(R.id.deep_report)?.visibility = if (overview) View.GONE else View.VISIBLE
+            showReport = id == R.id.deep_tab_report
+            applyTabs()
         }
-        UiFx.bindPressFeedback(window.decorView)
         findViewById<TextView>(R.id.deep_report_text)?.movementMethod =
             android.text.method.ScrollingMovementMethod.getInstance()
-
         val model = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim()
         findViewById<TextView>(R.id.deep_model)?.text = model
-        // 进页面先自动跑一次，用户不用多点一步
-        window.decorView.post { if (!running && !isFinishing) startTest() }
+        // 按当前状态（检测中 / 已有结果 / 初始）重放界面；布局重排后同样调用
+        restoreTabs()
+        when {
+            running -> renderRunningUi()
+            lastOutcome != null -> renderOutcome(lastOutcome!!)
+        }
     }
 
-    override fun onDestroy() {
-        cancelled = true
-        super.onDestroy()
+    private fun restoreTabs() {
+        val target = if (showReport) R.id.deep_tab_report else R.id.deep_tab_overview
+        val group = findViewById<RadioGroup>(R.id.deep_tabs)
+        if (group != null && group.checkedRadioButtonId != target) {
+            // 直接设置可见性，避免依赖监听器的触发时序
+            group.check(target)
+        }
+        applyTabs()
+    }
+
+    private fun applyTabs() {
+        findViewById<View>(R.id.deep_overview)?.visibility = if (showReport) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.deep_report)?.visibility = if (showReport) View.VISIBLE else View.GONE
+    }
+
+    /** 检测进行中的界面态（横竖屏重排后恢复用） */
+    private fun renderRunningUi() {
+        findViewById<TextView>(R.id.deep_status_title)?.text =
+            if (cancelled) "正在取消…" else "深度检测进行中（${lastStep.coerceAtLeast(1)}/${DeepNavTest.TOTAL_STEPS}）"
+        findViewById<TextView>(R.id.deep_status_text)?.text = lastStatusText.ifBlank { "准备开始…" }
+        findViewById<android.widget.ProgressBar>(R.id.deep_progress)?.progress = lastStep
+        findViewById<Button>(R.id.btn_deep_cancel)?.visibility = View.VISIBLE
+        findViewById<Button>(R.id.btn_deep_rerun)?.isEnabled = false
+        findViewById<Button>(R.id.btn_deep_apply)?.isEnabled = false
+        findViewById<Button>(R.id.btn_deep_copy)?.isEnabled = false
+        findViewById<Button>(R.id.btn_deep_share)?.isEnabled = false
+        findViewById<TextView>(R.id.deep_advice)?.text = "正在检测，请稍候…"
+        findViewById<TextView>(R.id.deep_recommend)?.text = "推荐注入档案：检测中…"
+        findViewById<LinearLayout>(R.id.deep_strategy_list)?.removeAllViews()
+        findViewById<LinearLayout>(R.id.deep_check_list)?.removeAllViews()
+        findViewById<TextView>(R.id.deep_report_text)?.text = "正在生成报告…"
+        findViewById<TextView>(R.id.deep_conclusion)?.text = "正在检测：权限、通道槽位与 4 种注入策略动态对照…"
     }
 
     private fun nightModeOf(value: String): Int = when (value) {
@@ -107,35 +170,23 @@ class DeepTestActivity : AppCompatActivity() {
         running = true
         cancelled = false
         lastOutcome = null
-        val title = findViewById<TextView>(R.id.deep_status_title)
-        val status = findViewById<TextView>(R.id.deep_status_text)
-        val bar = findViewById<android.widget.ProgressBar>(R.id.deep_progress)
-        val cancelBtn = findViewById<Button>(R.id.btn_deep_cancel)
-        title?.text = "深度检测进行中（1/${DeepNavTest.TOTAL_STEPS}）"
-        status?.text = "准备开始…"
-        bar?.progress = 0
-        cancelBtn?.visibility = View.VISIBLE
-        findViewById<Button>(R.id.btn_deep_rerun)?.isEnabled = false
-        findViewById<Button>(R.id.btn_deep_apply)?.isEnabled = false
-        findViewById<Button>(R.id.btn_deep_copy)?.isEnabled = false
-        findViewById<Button>(R.id.btn_deep_share)?.isEnabled = false
-        findViewById<TextView>(R.id.deep_advice)?.text = "正在检测，请稍候…"
-        findViewById<TextView>(R.id.deep_recommend)?.text = "推荐注入档案：检测中…"
-        findViewById<LinearLayout>(R.id.deep_strategy_list)?.removeAllViews()
-        findViewById<LinearLayout>(R.id.deep_check_list)?.removeAllViews()
-        findViewById<TextView>(R.id.deep_report_text)?.text = "正在生成报告…"
-        findViewById<TextView>(R.id.deep_conclusion)?.text = "正在检测：权限、通道槽位与 4 种注入策略动态对照…"
+        lastStep = 0
+        lastStatusText = "准备开始…"
+        renderRunningUi()
 
         thread {
             val outcome = try {
                 DeepNavTest.run(
                     ctx = applicationContext,
                     onProgress = { step, total, label ->
+                        lastStep = step
+                        lastStatusText = label
                         runOnUiThread {
-                            if (isFinishing || isDestroyed) return@runOnUiThread
-                            title?.text = "深度检测进行中（$step/$total）"
-                            status?.text = label
-                            bar?.progress = step
+                            if (isFinishing || isDestroyed || cancelled) return@runOnUiThread
+                            // 每次从当前视图树取控件：横竖屏重排后新布局也能继续刷新进度
+                            findViewById<TextView>(R.id.deep_status_title)?.text = "深度检测进行中（$step/$total）"
+                            findViewById<TextView>(R.id.deep_status_text)?.text = label
+                            findViewById<android.widget.ProgressBar>(R.id.deep_progress)?.progress = step
                         }
                     },
                     cancelled = { cancelled }
@@ -155,8 +206,7 @@ class DeepTestActivity : AppCompatActivity() {
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 running = false
-                if (!cancelled) renderOutcome(outcome)
-                else renderOutcome(outcome.copy(conclusion = outcome.conclusion))
+                renderOutcome(outcome)
             }
         }
     }

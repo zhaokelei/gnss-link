@@ -16,7 +16,7 @@
 
     <color name="text_primary">#E8EEF9</color>
     <color name="text_secondary">#8FA0B8</color>
-    <color name="text_tertiary">#64748B</color>
+    <color name="text_tertiary">#7A8AA3</color>
     <color name="text_on_brand">#06101F</color>
 
     <color name="ok">#2ED47A</color>
@@ -47,7 +47,7 @@
     <color name="log_text">#9FB0C9</color>
     <color name="sky_circle">#24324A</color>
     <color name="sky_cross">#26354E</color>
-    <color name="sky_label">#7E8CA3</color>
+    <color name="sky_label">#8FA0B8</color>
 
     <color name="sat_gps">#4C8DFF</color>
     <color name="sat_bds">#FF6B6B</color>

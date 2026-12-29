@@ -44,8 +44,6 @@
                 <android.widget.Button android:id="@+id/start" style="@style/GnssHeroBtnPrimary" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_weight="1" android:text="@string/btn_send" />
                 <android.widget.Button android:id="@+id/stop" style="@style/GnssHeroBtnGhost" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_marginLeft="10dp" android:layout_weight="0.5" android:enabled="false" android:text="停止" android:visibility="gone" />
             </LinearLayout>
-            <android.widget.Button android:id="@+id/local_loop" style="@style/GnssHeroBtnGhost" android:layout_width="match_parent" android:layout_height="44dp" android:layout_marginTop="10dp" android:minHeight="44dp" android:text="本机自测" />
-            <TextView android:id="@+id/local_loop_hint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:lineSpacingExtra="2dp" android:text="同一台手机自己发自己收，用来单机验证整条链路。默认发送到 127.0.0.1:7007" android:textColor="@color/hero_text_muted" android:textSize="@dimen/caption_text" />
         </LinearLayout>
         <LinearLayout style="@style/GnssCard">
             <LinearLayout android:id="@+id/step_header" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal" android:paddingTop="2dp" android:paddingBottom="2dp">
@@ -83,11 +81,16 @@
         </LinearLayout>
         <android.widget.Button android:id="@+id/btn_scan" style="@style/GnssScanRow" android:text="扫码连接共享端　›" />
         <LinearLayout android:id="@+id/qr_card" style="@style/GnssCard" android:visibility="gone">
-            <TextView android:id="@+id/qr_title" style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="扫码连接" />
-            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="让另一台设备用本应用的「扫码连接」对准下方二维码，即可自动填好地址并开始连接。" />
-            <ImageView android:id="@+id/qr_image" android:layout_width="@dimen/qr_size" android:layout_height="@dimen/qr_size" android:layout_gravity="center_horizontal" android:layout_marginTop="12dp" android:background="@android:color/white" android:contentDescription="连接二维码" android:padding="8dp" android:scaleType="fitCenter" />
-            <TextView android:id="@+id/qr_address" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:fontFamily="monospace" android:gravity="center" android:text="—" android:textColor="@color/text_primary" android:textSize="@dimen/body_text" android:textStyle="bold" />
-            <TextView android:id="@+id/qr_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="两台设备需在同一 Wi-Fi 或热点下。" />
+            <LinearLayout android:id="@+id/qr_header" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:id="@+id/qr_title" style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="扫码连接" />
+                <android.widget.Button android:id="@+id/btn_qr_toggle" style="@style/GnssStepBtn" android:layout_marginLeft="8dp" android:text="收起 ▴" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/qr_body" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
+                <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="让另一台设备用本应用的「扫码连接」对准下方二维码，即可自动填好地址并开始连接。" />
+                <ImageView android:id="@+id/qr_image" android:layout_width="@dimen/qr_size" android:layout_height="@dimen/qr_size" android:layout_gravity="center_horizontal" android:layout_marginTop="12dp" android:background="@android:color/white" android:contentDescription="连接二维码" android:padding="8dp" android:scaleType="fitCenter" />
+                <TextView android:id="@+id/qr_address" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:fontFamily="monospace" android:gravity="center" android:text="—" android:textColor="@color/text_primary" android:textSize="@dimen/body_text" android:textStyle="bold" />
+                <TextView android:id="@+id/qr_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="两台设备需在同一 Wi-Fi 或热点下。" />
+            </LinearLayout>
         </LinearLayout>
         <LinearLayout style="@style/GnssCard">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" style="@style/GnssSectionRow">
@@ -138,6 +141,7 @@
                 <LinearLayout style="@style/GnssTile" android:layout_marginLeft="10dp" android:layout_weight="1">
                     <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="参与定位" />
                     <TextView android:id="@+id/link_sats" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0/0" />
+                    <TextView android:id="@+id/link_sats_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:singleLine="true" android:text="参与 / 可见" android:textColor="@color/text_secondary" android:textSize="11sp" />
                 </LinearLayout>
             </LinearLayout>
         </LinearLayout>

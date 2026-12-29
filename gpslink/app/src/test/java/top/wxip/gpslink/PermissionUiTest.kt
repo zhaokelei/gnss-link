@@ -35,9 +35,11 @@ class PermissionUiTest {
         Robolectric.buildActivity(MainActivity::class.java).setup().get()
 
     @Test
-    fun `未授权定位时界面正常渲染并显示引导条`() {
+    fun `未授权定位时界面正常渲染并由开始前检查引导`() {
         val activity = launch()
-        assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.perm_banner).visibility)
+        // 首次启动期间不重复显示顶部横幅（普通未授权由「开始前检查」第 1 项 + 系统权限框承担；
+        // 横幅只在被系统永久拒绝、或非首次冷启动仍缺定位时出现），避免重复提醒
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.perm_banner).visibility)
         val steps = activity.findViewById<TextView>(R.id.hero_steps).text.toString()
         assertTrue("未授权时进度提示应提到定位权限，实际：$steps", steps.contains("定位权限"))
         val permHint = activity.findViewById<TextView>(R.id.step_perm_hint).text.toString()

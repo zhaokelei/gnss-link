@@ -76,7 +76,7 @@
             </LinearLayout>
 
             <LinearLayout style="@style/GnssKvRow">
-                <TextView style="@style/GnssKvKey" android:text="内核" />
+                <TextView style="@style/GnssKvKey" android:text="界面引擎" />
                 <TextView android:id="@+id/about_engine" style="@style/GnssKvValue" android:text="原生界面" />
             </LinearLayout>
         </LinearLayout>

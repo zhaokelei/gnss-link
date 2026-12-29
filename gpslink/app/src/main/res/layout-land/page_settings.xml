@@ -36,15 +36,15 @@
                 style="@style/GnssPageSub"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="连接、注入、外观数据与诊断维护" />
+                android:text="连接配对、定位注入、外观交互与数据诊断" />
 
             <TextView
-                style="@style/GnssGroupTitle"
+                android:id="@+id/group_conn" style="@style/GnssGroupTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="连接与配对" />
 
-            <LinearLayout style="@style/GnssCard">
+            <LinearLayout android:tag="group_conn" style="@style/GnssCard">
 
                 <TextView
                     style="@style/GnssCardTitle"
@@ -172,7 +172,7 @@
                     android:inputType="text" />
             </LinearLayout>
 
-            <LinearLayout style="@style/GnssCard">
+            <LinearLayout android:tag="group_conn" style="@style/GnssCard">
 
                 <LinearLayout style="@style/GnssSectionRow">
 
@@ -227,12 +227,12 @@
             </LinearLayout>
 
             <TextView
-                style="@style/GnssGroupTitle"
+                android:id="@+id/group_inject" style="@style/GnssGroupTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="定位与注入" />
 
-            <LinearLayout style="@style/GnssCard">
+            <LinearLayout android:tag="group_inject" style="@style/GnssCard">
 
                 <TextView
                     style="@style/GnssCardTitle"
@@ -306,7 +306,7 @@
                 </RadioGroup>
             </LinearLayout>
 
-            <LinearLayout style="@style/GnssCard">
+            <LinearLayout android:tag="group_inject" style="@style/GnssCard">
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -358,13 +358,34 @@
                     android:textColor="@color/brand" />
             </LinearLayout>
 
-            <LinearLayout style="@style/GnssCard">
+            <LinearLayout android:tag="group_inject" style="@style/GnssCard">
 
-                <TextView
-                    style="@style/GnssCardTitle"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="高级参数" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                    style="@style/GnssCardTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="高级参数" />
+
+                    <TextView
+                        android:id="@+id/advanced_scope_tag"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="8dp"
+                        android:background="@drawable/bg_tag"
+                        android:paddingLeft="8dp"
+                        android:paddingTop="2dp"
+                        android:paddingRight="8dp"
+                        android:paddingBottom="2dp"
+                        android:text="仅接收端生效"
+                        android:textColor="@color/brand"
+                        android:textSize="11sp" />
+                </LinearLayout>
 
                 <LinearLayout style="@style/GnssSectionRow">
 
@@ -465,12 +486,12 @@
             android:orientation="vertical">
 
             <TextView
-                style="@style/GnssGroupTitle"
+                android:id="@+id/group_look" style="@style/GnssGroupTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="外观与交互" />
 
-            <LinearLayout style="@style/GnssCard">
+            <LinearLayout android:tag="group_look" style="@style/GnssCard">
 
                 <TextView
                     style="@style/GnssCardTitle"
@@ -545,7 +566,7 @@
                     android:text="浅色瓷白为柔和白底，深色科技为深蓝黑底；夜间行车建议固定深色科技。" />
             </LinearLayout>
 
-            <LinearLayout style="@style/GnssCard">
+            <LinearLayout android:tag="group_look" style="@style/GnssCard">
 
                 <LinearLayout style="@style/GnssSectionRow">
 
@@ -581,12 +602,12 @@
             </LinearLayout>
 
             <TextView
-                style="@style/GnssGroupTitle"
+                android:id="@+id/group_data" style="@style/GnssGroupTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="数据记录" />
 
-            <LinearLayout style="@style/GnssCard">
+            <LinearLayout android:tag="group_data" style="@style/GnssCard">
 
                 <LinearLayout style="@style/GnssSectionRow">
 
@@ -641,7 +662,7 @@
                     android:textSize="12sp" />
             </LinearLayout>
 
-            <LinearLayout style="@style/GnssCard">
+            <LinearLayout android:tag="group_data" style="@style/GnssCard">
 
                 <LinearLayout style="@style/GnssSectionRow">
 
@@ -687,12 +708,12 @@
             </LinearLayout>
 
             <TextView
-                style="@style/GnssGroupTitle"
+                android:id="@+id/group_diag" style="@style/GnssGroupTitle"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="诊断与维护" />
 
-            <LinearLayout style="@style/GnssCard">
+            <LinearLayout android:tag="group_diag" style="@style/GnssCard">
 
                 <TextView
                     style="@style/GnssCardTitle"
@@ -716,14 +737,14 @@
                         android:layout_weight="1"
                         android:orientation="vertical">
 
-                        <TextView
+                            <TextView
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
                             android:text="详细诊断日志（限时 15 分钟）"
                             android:textColor="@color/text_primary"
                             android:textSize="14sp" />
 
-                        <TextView
+                            <TextView
                             android:id="@+id/diag_log_hint"
                             style="@style/GnssHint"
                             android:layout_width="match_parent"
@@ -763,20 +784,12 @@
                     android:visibility="gone" />
 
                 <android.widget.Button
-                    android:id="@+id/btn_deep_test"
-                    style="@style/GnssBtn"
-                    android:layout_width="match_parent"
-                    android:layout_height="@dimen/touch_min"
-                    android:layout_marginTop="10dp"
-                    android:text="本机导航能力深度检测（动态移动 + 4 策略对照）" />
-
-                <android.widget.Button
                     android:id="@+id/btn_diag_run"
                     style="@style/GnssBtnPrimary"
                     android:layout_width="match_parent"
                     android:layout_height="@dimen/touch_min"
                     android:layout_marginTop="12dp"
-                    android:text="开始体检" />
+                    android:text="开始环境体检" />
 
                 <LinearLayout
                     android:layout_width="match_parent"
@@ -803,6 +816,58 @@
                         android:enabled="false"
                         android:text="导出并分享" />
                 </LinearLayout>
+
+                <TextView
+                    style="@style/GnssCardTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:text="本机导航能力深度检测" />
+
+                <TextView
+                    style="@style/GnssHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="动态移动 + 4 种注入策略对照实测（约 1 分钟）；检测期间会临时写入测试位置，请先停止共享或接收。" />
+
+                <android.widget.Button
+                    android:id="@+id/btn_deep_test"
+                    style="@style/GnssBtn"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/touch_min"
+                    android:layout_marginTop="8dp"
+                    android:text="打开深度检测" />
+
+                <TextView
+                    style="@style/GnssCardTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="18dp"
+                    android:text="本机自测" />
+
+                <TextView
+                    style="@style/GnssHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="同一台手机自己发自己收，用来单机验证整条链路；端口与房间码跟随「连接设置」，需先授予模拟位置授权并停止其它任务。" />
+
+                <android.widget.Button
+                    android:id="@+id/local_loop"
+                    style="@style/GnssBtn"
+                    android:layout_width="match_parent"
+                    android:layout_height="@dimen/touch_min"
+                    android:layout_marginTop="8dp"
+                    android:text="本机自测" />
+
+                <TextView
+                    android:id="@+id/local_loop_hint"
+                    style="@style/GnssHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="默认发送到 127.0.0.1，端口跟随「连接设置」。" />
             </LinearLayout>
 
         </LinearLayout>

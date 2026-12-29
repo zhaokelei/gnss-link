@@ -113,7 +113,8 @@
         <activity
             android:name=".DeepTestActivity"
             android:exported="false"
-            android:label="本机导航能力检测" />
+            android:label="本机导航能力检测"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

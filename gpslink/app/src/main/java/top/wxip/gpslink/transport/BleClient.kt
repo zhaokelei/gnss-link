@@ -75,6 +75,9 @@ class BleClient(
     private val txQueue = ArrayDeque<ByteArray>()
     private var txBusy = false
 
+    /** 是否已连上接收端并可收发（供发送服务判断在线状态与保活重发） */
+    val connected: Boolean get() = ready
+
     fun start() {
         if (running) return
         if (Build.VERSION.SDK_INT < MIN_SDK) {
