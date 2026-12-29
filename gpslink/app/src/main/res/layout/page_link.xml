@@ -32,6 +32,12 @@
                     <TextView android:id="@+id/hero_sats" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="4dp" android:singleLine="true" android:text="—" android:textColor="@color/hero_text" android:textSize="13sp" android:textStyle="bold" />
                 </LinearLayout>
             </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:background="@drawable/bg_hero_chip" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="10dp" android:paddingTop="4dp" android:paddingRight="10dp" android:paddingBottom="4dp">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:singleLine="true" android:text="卫星信号" android:textColor="@color/hero_text_muted" android:textSize="11sp" />
+                    <TextView android:id="@+id/hero_signal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6dp" android:singleLine="true" android:text="—" android:textColor="@color/hero_text" android:textSize="13sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/hero_signal_sub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6dp" android:singleLine="true" android:text="等待卫星数据" android:textColor="@color/hero_text_muted" android:textSize="11sp" />
+            </LinearLayout>
+
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:background="@drawable/bg_hero_chip" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="12dp" android:paddingTop="2dp" android:paddingRight="3dp" android:paddingBottom="2dp">
                 <TextView android:id="@+id/hero_pair" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:ellipsize="end" android:singleLine="true" android:text="等待开始后显示连接信息" android:textColor="@color/hero_text" android:textSize="@dimen/caption_text" />
                 <android.widget.Button android:id="@+id/btn_copy_pair" style="@style/GnssHeroBtnGhost" android:layout_width="wrap_content" android:layout_height="30dp" android:layout_marginLeft="8dp" android:minHeight="30dp" android:minWidth="0dp" android:paddingLeft="12dp" android:paddingRight="12dp" android:text="复制" android:textSize="12sp" />

@@ -41,6 +41,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.content.res.AppCompatResources
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -1605,6 +1606,14 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 receive -> "本机无摄像头 · 请用发送端扫上方二维码"
                 else -> "本机无摄像头 · 请用接收端扫上方二维码"
             }
+            // 左侧扫码图标：让「扫码连接…」一眼可辨（用代码设置，兼容 android.widget.Button 与 Android 4.4）
+            val scan = AppCompatResources.getDrawable(this@MainActivity, R.drawable.ic_c_scan)?.mutate()
+            if (scan != null) {
+                val tinted = DrawableCompat.wrap(scan)
+                DrawableCompat.setTint(tinted, ContextCompat.getColor(this@MainActivity, R.color.brand))
+                setCompoundDrawablesRelativeWithIntrinsicBounds(tinted, null, null, null)
+                compoundDrawablePadding = (6 * resources.displayMetrics.density).toInt()
+            }
             isEnabled = camera
             alpha = if (camera) 1f else 0.6f
         }
@@ -3012,6 +3021,21 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<TextView>(R.id.link_sig_sub)?.text =
             if (st.grade == Gnss.SignalGrade.NONE) "等待卫星数据" else "平均 %.0f dB-Hz".format(st.avgCn0)
         findViewById<TextView>(R.id.link_sats)?.text = "${st.used}/${st.total}"
+        // 首页深色主卡同步显示卫星信号（强/中/弱 + 平均载噪比与参与定位数），与实时状态瓦片同一口径
+        findViewById<TextView>(R.id.hero_signal)?.apply {
+            val heroLabel = if (st.grade == Gnss.SignalGrade.NONE) "—" else st.grade.label
+            if (text.toString() != heroLabel) text = heroLabel
+            val heroColor = when (st.grade) {
+                Gnss.SignalGrade.STRONG -> R.color.hero_ok
+                Gnss.SignalGrade.MEDIUM -> R.color.hero_warn
+                Gnss.SignalGrade.WEAK -> R.color.hero_error
+                Gnss.SignalGrade.NONE -> R.color.hero_text_muted
+            }
+            setTextColor(ContextCompat.getColor(context, heroColor))
+        }
+        findViewById<TextView>(R.id.hero_signal_sub)?.text =
+            if (st.grade == Gnss.SignalGrade.NONE) "等待卫星数据"
+            else "平均 %.0f dB-Hz · %d/%d 参与".format(st.avgCn0, st.used, st.total)
     }
 
     private fun renderSatDetail(d: JSONObject) {

@@ -37,6 +37,10 @@
     <color name="hero_end">#5B34C9</color>
     <color name="hero_text">#FFFFFF</color>
     <color name="hero_text_muted">#B9A9E8</color>
+    <!-- 主卡（深紫渐变）上的卫星信号强/中/弱亮色 -->
+    <color name="hero_ok">#5CE0A0</color>
+    <color name="hero_warn">#F5C261</color>
+    <color name="hero_error">#FF8A8A</color>
     <color name="hero_text_dark">#120A26</color>
 
     <color name="tile_bg">#232137</color>

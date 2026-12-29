@@ -11,6 +11,7 @@ import android.widget.TextView
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,6 +25,7 @@ import top.wxip.gpslink.core.LinkBus
 import top.wxip.gpslink.core.Prefs
 import top.wxip.gpslink.core.Protocol
 import top.wxip.gpslink.core.Role
+import top.wxip.gpslink.core.SatInfo
 
 /** 1.4.8 交互与布局改动回归 */
 @RunWith(RobolectricTestRunner::class)
@@ -216,5 +218,40 @@ class V148UiTest {
         }
         walk3(activity.window.decorView)
         assertEquals("首页独立大标题应已移除", 0, pageTitleCount)
+    }
+    @Test
+    fun `首页主卡显示实时卫星信号强中弱`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        assertEquals("无卫星数据时主卡信号应显示 —", "—", activity.findViewById<TextView>(R.id.hero_signal).text.toString())
+        val field = MainActivity::class.java.getDeclaredField("lastSatList")
+        field.isAccessible = true
+        val render = MainActivity::class.java.getDeclaredMethod("renderLinkSignal")
+        render.isAccessible = true
+
+        // 强：8 颗参与定位、平均 36 dB-Hz
+        field.set(activity, (1..8).map { SatInfo(it, 1, 36f, 45f, 90f, true, 0f) })
+        render.invoke(activity)
+        assertEquals("强", activity.findViewById<TextView>(R.id.hero_signal).text.toString())
+        val strongSub = activity.findViewById<TextView>(R.id.hero_signal_sub).text.toString()
+        assertTrue("强信号应带平均 dB-Hz 与参与数，实际：$strongSub", strongSub.contains("36 dB-Hz") && strongSub.contains("8/8"))
+
+        // 中：8 颗参与、平均 25 dB-Hz
+        field.set(activity, (1..8).map { SatInfo(it, 1, 25f, 45f, 90f, true, 0f) })
+        render.invoke(activity)
+        assertEquals("中", activity.findViewById<TextView>(R.id.hero_signal).text.toString())
+
+        // 弱：6 颗参与、平均 12 dB-Hz
+        field.set(activity, (1..6).map { SatInfo(it, 1, 12f, 45f, 90f, true, 0f) })
+        render.invoke(activity)
+        assertEquals("弱", activity.findViewById<TextView>(R.id.hero_signal).text.toString())
+    }
+    @Test
+    fun `扫码连接按钮带扫码图标`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        val scan = activity.findViewById<Button>(R.id.btn_scan)
+        assertNotNull("扫码连接按钮应带左侧扫码图标", scan.compoundDrawablesRelative[0])
+        assertTrue(scan.text.toString().contains("扫码连接") || scan.text.toString().contains("无摄像头"))
     }
 }
