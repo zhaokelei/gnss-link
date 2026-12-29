@@ -13,14 +13,15 @@ import android.widget.LinearLayout
 import android.widget.RadioGroup
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import top.wxip.gpslink.core.DeepNavTest
 import top.wxip.gpslink.core.DeviceDiagnostics
 import top.wxip.gpslink.core.LinkBus
 import top.wxip.gpslink.core.Prefs
+import top.wxip.gpslink.core.ReportExport
 import top.wxip.gpslink.mock.InjectionProfile
 import top.wxip.gpslink.mock.MockLocationEngine
 import top.wxip.gpslink.mock.ShizukuHelper
@@ -607,24 +608,55 @@ class DeepTestActivity : AppCompatActivity() {
     private fun shareReport() {
         val text = lastOutcome?.report.orEmpty()
         if (text.isBlank()) return toast("暂无报告，请先开始检测")
-        val file = DeviceDiagnostics.export(this, text)
-        if (file == null) {
-            copyReport()
-            return
-        }
-        try {
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "GNSS Link 本机导航能力检测报告")
-                putExtra(Intent.EXTRA_TEXT, text.take(3000))
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // 旧实现把 FileProvider 的 .txt 塞进 EXTRA_STREAM 且 EXTRA_TEXT 截断到 3000 字：
+        // 分享出去的文本不完整，部分接收方（微信/文件管理器等）还会直接失败。
+        // 现在让用户明确选择：保存为 .txt（完整内容写到用户选的位置）或以纯文本分享完整内容。
+        AlertDialog.Builder(this)
+            .setTitle("导出 / 分享完整报告")
+            .setItems(arrayOf("保存为 .txt 文件（推荐，完整内容）", "以纯文本分享完整内容")) { _, which ->
+                if (which == 0) {
+                    try {
+                        startActivityForResult(
+                            ReportExport.createDocumentIntent(ReportExport.fileName("gnsslink-deep-report")),
+                            ReportExport.REQ_SAVE_REPORT
+                        )
+                    } catch (t: Throwable) {
+                        reportExportFallback("系统不支持保存文件")
+                    }
+                } else {
+                    try {
+                        startActivity(Intent.createChooser(
+                            ReportExport.shareTextIntent("GNSS Link 本机导航能力检测报告", text),
+                            "分享检测报告"
+                        ))
+                    } catch (t: Throwable) {
+                        reportExportFallback("分享失败")
+                    }
+                }
             }
-            startActivity(Intent.createChooser(intent, "导出 / 分享检测报告"))
-        } catch (t: Throwable) {
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    /** 导出 / 分享都走不通时，至少把完整报告复制到剪贴板并告知 */
+    private fun reportExportFallback(prefix: String) {
+        try {
             copyReport()
-            toast("分享失败，已复制到剪贴板")
+            toast("$prefix，已把完整报告复制到剪贴板")
+        } catch (_: Throwable) {
+            toast("$prefix，导出未完成")
+        }
+    }
+
+    /** Activity 结果回调：兼容 Android 4.4 与旧 AppCompat，不用新版 ActivityResult API */
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == ReportExport.REQ_SAVE_REPORT && resultCode == RESULT_OK) {
+            val uri = data?.data
+            val text = lastOutcome?.report.orEmpty()
+            val ok = uri != null && text.isNotBlank() && ReportExport.writeToUri(this, uri, text)
+            if (ok) toast("已保存完整报告") else reportExportFallback("保存失败")
         }
     }
 }

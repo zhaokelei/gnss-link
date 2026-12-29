@@ -41,6 +41,9 @@
                 <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="仅用于接收端：决定把收到的定位写入哪些系统定位源，换档案后地图仍不动时可以逐个试。发送端只负责采集并上报本机定位，不使用注入档案。" />
                 <LinearLayout android:id="@+id/profile_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:orientation="vertical" />
                 <TextView android:id="@+id/profile_state" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="当前选择：智能适配（仅接收端生效，开始接收后应用）" android:textColor="@color/brand" />
+                <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="本机导航能力深度检测" app:drawableStartCompat="@drawable/ic_c_bolt" android:drawablePadding="8dp" />
+                <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="动态移动 + 4 种注入策略对照实测（约 1 分钟）；检测期间会临时写入测试位置，请先停止共享或接收。" />
+                <android.widget.Button android:id="@+id/btn_deep_test" style="@style/GnssBtn" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="8dp" android:text="打开深度检测" />
             </LinearLayout>
             <LinearLayout android:tag="group_inject" style="@style/GnssCard">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
@@ -133,9 +136,6 @@
                     <android.widget.Button android:id="@+id/btn_diag_copy" style="@style/GnssBtn" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_weight="1" android:enabled="false" android:text="复制报告" />
                     <android.widget.Button android:id="@+id/btn_diag_share" style="@style/GnssBtn" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_marginLeft="8dp" android:layout_weight="1" android:enabled="false" android:text="导出并分享" />
                 </LinearLayout>
-                <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="本机导航能力深度检测" app:drawableStartCompat="@drawable/ic_c_bolt" android:drawablePadding="8dp" />
-                <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="动态移动 + 4 种注入策略对照实测（约 1 分钟）；检测期间会临时写入测试位置，请先停止共享或接收。" />
-                <android.widget.Button android:id="@+id/btn_deep_test" style="@style/GnssBtn" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="8dp" android:text="打开深度检测" />
                 <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="本机自测" app:drawableStartCompat="@drawable/ic_c_route" android:drawablePadding="8dp" />
                 <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="同一台手机自己发自己收，用来单机验证整条链路；端口与房间码跟随「连接设置」，需先授予模拟位置授权并停止其它任务。" />
                 <android.widget.Button android:id="@+id/local_loop" style="@style/GnssBtn" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="8dp" android:text="本机自测" />

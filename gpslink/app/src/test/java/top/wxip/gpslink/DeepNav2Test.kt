@@ -20,7 +20,7 @@ import top.wxip.gpslink.core.DeviceModel
 import top.wxip.gpslink.core.Prefs
 import top.wxip.gpslink.mock.InjectionProfile
 
-/** 1.4.8：深度检测推荐逻辑 / 策略按钮 / 报告滚动 / 启动 10 次赞赏弹窗 回归 */
+/** 1.4.8：深度检测推荐逻辑 / 策略按钮 / 报告滚动 / 启动 5 次赞赏弹窗 回归 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
 class DeepNav2Test {
@@ -106,17 +106,17 @@ class DeepNav2Test {
     }
 
     @Test
-    fun `启动计数每10次触发赞赏弹窗且可跳过`() {
+    fun `启动计数每5次触发赞赏弹窗且可跳过`() {
         val app = org.robolectric.RuntimeEnvironment.getApplication()
         Prefs.bumpLaunchCount(app)
         assertEquals(1, Prefs.loadLaunchCount(app))
-        // 调到 9 后启动 MainActivity：onCreate 计数到 10，延迟后弹赞赏码
-        repeat(8) { Prefs.bumpLaunchCount(app) }
-        assertEquals(9, Prefs.loadLaunchCount(app))
+        // 调到 4 后启动 MainActivity：onCreate 计数到 5，延迟后弹赞赏码
+        repeat(3) { Prefs.bumpLaunchCount(app) }
+        assertEquals(4, Prefs.loadLaunchCount(app))
         val activity = Robolectric.buildActivity(MainActivity::class.java).setup().get()
         shadowOf(activity.mainLooper).idleFor(java.time.Duration.ofMillis(900))
         val dlg = ShadowDialog.getLatestDialog()
-        assertNotNull("第 10 次启动应弹出赞赏码对话框", dlg)
+        assertNotNull("第 5 次启动应弹出赞赏码对话框", dlg)
         assertTrue(dlg is AlertDialog)
         dlg as AlertDialog
         val skip = dlg.getButton(android.content.DialogInterface.BUTTON_POSITIVE)

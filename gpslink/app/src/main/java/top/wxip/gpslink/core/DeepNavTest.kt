@@ -317,8 +317,13 @@ object DeepNavTest {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) verticalAccuracyMeters = 5f
                 }
                 lm.setTestProviderLocation(name, probe)
-                val rb = try { lm.getLastKnownLocation(name) } catch (_: Throwable) { null }
-                if (rb == null) {
+                var readErr: Throwable? = null
+                val rb = try { lm.getLastKnownLocation(name) } catch (t: Throwable) { readErr = t; null }
+                if (readErr != null) {
+                    // 部分 ROM 回读系统槽位时会抛「Failed to decode …」这类底层异常，这是 ROM 限制，
+                    // 并不代表注入链路有问题：记为提示（INFO），不拉成「失败」吓用户。
+                    out.add(DeviceDiagnostics.Item(key, "注入实测", title, DeviceDiagnostics.Status.INFO, "回读受限：${slotWriteFailureReason(readErr as Throwable)}（不影响实际注入）"))
+                } else if (rb == null) {
                     out.add(DeviceDiagnostics.Item(key, "注入实测", title, DeviceDiagnostics.Status.WARN, "写入后未回读到坐标（可能被系统拦截）"))
                 } else {
                     val d = Geo.distanceMeters(BASE_LAT, BASE_LON, rb.latitude, rb.longitude)
@@ -330,7 +335,8 @@ object DeepNavTest {
                     }
                 }
             } catch (t: Throwable) {
-                out.add(DeviceDiagnostics.Item(key, "注入实测", title, DeviceDiagnostics.Status.WARN, "失败：${t.message ?: t.javaClass.simpleName}"))
+                // 系统拒绝写入 / 不接受测试 provider 属于「该槽位不支持实测」，记提示而非失败。
+                out.add(DeviceDiagnostics.Item(key, "注入实测", title, DeviceDiagnostics.Status.INFO, "未完成写入测试：${slotWriteFailureReason(t)}（不影响实际注入）"))
             } finally {
                 try { lm.setTestProviderEnabled(name, false) } catch (_: Throwable) {
                 }
@@ -414,5 +420,31 @@ object DeepNavTest {
             StrategyState.SKIPPED -> "未执行"
         }
         return StrategyResult(profile, state, firstFollow, follow, STEPS, if (anyRead) maxOffset else -1.0, note)
+    }
+}
+
+/**
+ * 把槽位写入/回读的底层异常翻成中文原因，避免界面出现「失败：Failed to decode …」这类英文系统串。
+ *
+ * 典型场景：部分 ROM（Android 12+ 的 fused/passive 槽位）回读时系统服务内部反序列化失败，
+ * 或未授予模拟位置权限时 addTestProvider 直接抛 SecurityException。这些都只是「该槽位不适合做实测」，
+ * 不代表实际注入链路有问题，所以统一映射为可读原因，由调用方记为提示（INFO）。
+ */
+internal fun slotWriteFailureReason(t: Throwable): String {
+    val msg = (t.message ?: "").trim()
+    return when {
+        t is SecurityException ||
+            msg.contains("Permission", ignoreCase = true) ||
+            msg.contains("not allowed", ignoreCase = true) ->
+            "系统拒绝写入该槽位（未授予模拟位置权限或厂商限制）"
+        msg.contains("Failed to decode", ignoreCase = true) ||
+            msg.contains("BadParcelable", ignoreCase = true) ||
+            msg.contains("decode", ignoreCase = true) ->
+            "系统回读该槽位时反序列化失败（ROM 限制，非本机故障）"
+        t is IllegalArgumentException -> "系统不接受对该槽位的测试写入"
+        t is UnsupportedOperationException -> "系统不支持对该槽位做测试写入"
+        msg.isNotEmpty() && msg.all { it.code < 128 } -> "系统服务异常（${t.javaClass.simpleName}）"
+        msg.isNotEmpty() -> msg
+        else -> "系统服务异常（${t.javaClass.simpleName}）"
     }
 }

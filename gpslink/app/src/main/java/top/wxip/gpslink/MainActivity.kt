@@ -215,10 +215,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         showPage(savedInstanceState?.getString(KEY_PAGE) ?: uiPage)
         // 首次打开主动申请定位权限；拒绝了也能正常浏览界面，只显示引导条
         maybeRequestLocationOnFirstLaunch()
-        // 每 10 次冷启动弹出一次作者赞赏码（用户可跳过；只在真正冷启动时计数，主题切换 recreate 不重复计）
+        // 每 5 次冷启动弹出一次作者赞赏码（用户可跳过；只在真正冷启动时计数，主题切换 recreate 不重复计）
         if (savedInstanceState == null) {
             val launches = Prefs.bumpLaunchCount(this)
-            if (launches > 0 && launches % 10 == 0) {
+            if (launches > 0 && launches % SPONSOR_EVERY == 0) {
                 uiHandler.postDelayed({ if (!isFinishing && !isDestroyed) showSponsorDialog() }, 800L)
             }
         }
@@ -1189,6 +1189,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         if (isFinishing || isDestroyed) return
         try {
             val dp = resources.displayMetrics.density
+            // 横屏时屏幕高度只有 360~420dp：固定 220dp 的图 + 标题 + 按钮会超出对话框可用高度被裁掉，
+            // 所以按屏幕高度取一个上限，竖屏保持 220dp，横屏自动缩小，再套一层 ScrollView 兜底。
+            val maxByHeight = (resources.displayMetrics.heightPixels * 0.36f).toInt()
+            val side = minOf((220 * dp).toInt(), maxByHeight).coerceAtLeast((104 * dp).toInt())
             val box = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
@@ -1196,10 +1200,11 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 setPadding(pad, pad / 2, pad, 0)
             }
             box.addView(ImageView(this).apply {
+                tag = "sponsor_qr"
                 setImageResource(R.drawable.ic_reward_code)
                 scaleType = ImageView.ScaleType.FIT_CENTER
                 setBackgroundColor(android.graphics.Color.WHITE)
-                layoutParams = LinearLayout.LayoutParams((220 * dp).toInt(), (220 * dp).toInt())
+                layoutParams = LinearLayout.LayoutParams(side, side)
                 val pad = (8 * dp).toInt()
                 setPadding(pad, pad, pad, pad)
             })
@@ -1213,7 +1218,13 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             })
             AlertDialog.Builder(this)
                 .setTitle("支持作者 GNSS Link")
-                .setView(box)
+                .setView(android.widget.ScrollView(this).apply {
+                    isFillViewport = false
+                    addView(box, android.widget.FrameLayout.LayoutParams(
+                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.FrameLayout.LayoutParams.WRAP_CONTENT
+                    ))
+                })
                 .setPositiveButton("跳过", null)
                 .setNegativeButton("去关于页看看") { _, _ ->
                     showPage("about")
@@ -2194,24 +2205,43 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
     private fun shareDiagReport() {
         if (lastDiagText.isBlank()) return toast("请先点击「开始体检」")
-        val file = DeviceDiagnostics.export(this, lastDiagText)
-        if (file == null) {
-            copyText(lastDiagText)
-            return toast("导出失败，已把报告复制到剪贴板")
-        }
-        try {
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "GNSS Link 设备诊断报告")
-                putExtra(Intent.EXTRA_TEXT, lastDiagText.take(3000))
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // 旧实现把 FileProvider 的 .txt 塞进 EXTRA_STREAM 且 EXTRA_TEXT 截断到 3000 字，
+        // 分享出去的文本不完整、部分接收方还直接失败。现在让用户明确选择导出方式：
+        // 保存为 .txt（完整内容写到用户选的目录）或分享纯文本（完整内容，不截断、不带附件流）。
+        AlertDialog.Builder(this)
+            .setTitle("导出 / 分享诊断报告")
+            .setItems(arrayOf("保存为 .txt 文件（推荐，完整内容）", "以纯文本分享完整内容")) { _, which ->
+                if (which == 0) {
+                    try {
+                        startActivityForResult(
+                            ReportExport.createDocumentIntent(ReportExport.fileName("gnsslink-diag-report")),
+                            REQ_SAVE_DIAG
+                        )
+                    } catch (t: Throwable) {
+                        exportDiagCopyFallback("系统不支持保存文件")
+                    }
+                } else {
+                    try {
+                        startActivity(Intent.createChooser(
+                            ReportExport.shareTextIntent("GNSS Link 设备诊断报告", lastDiagText),
+                            "分享诊断报告"
+                        ))
+                    } catch (t: Throwable) {
+                        exportDiagCopyFallback("分享失败")
+                    }
+                }
             }
-            startActivity(Intent.createChooser(intent, "分享诊断报告"))
-        } catch (t: Throwable) {
+            .setNegativeButton("取消", null)
+            .show()
+    }
+
+    /** 导出 / 分享都走不通时，至少把完整报告复制到剪贴板并告知 */
+    private fun exportDiagCopyFallback(prefix: String) {
+        try {
             copyText(lastDiagText)
-            toast("分享失败，已把报告复制到剪贴板")
+            toast("$prefix，已把完整报告复制到剪贴板")
+        } catch (_: Throwable) {
+            toast("$prefix，导出未完成")
         }
     }
 
@@ -3015,6 +3045,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQ_SCAN && resultCode == RESULT_OK) {
             handleScanResult(data?.getStringExtra(ScanActivity.EXTRA_RAW).orEmpty())
+        } else if (requestCode == REQ_SAVE_DIAG && resultCode == RESULT_OK) {
+            val uri = data?.data
+            val ok = uri != null && lastDiagText.isNotBlank() && ReportExport.writeToUri(this, uri, lastDiagText)
+            if (ok) toast("已保存完整诊断报告") else exportDiagCopyFallback("保存失败")
         }
     }
 
@@ -3459,6 +3493,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         private const val TAG = "GnssLink"
         private const val BASE_URL = "https://gps.iqiq.cn/download"
         private const val REQ_SCAN = 0x5CA1
+        /** 保存诊断报告到用户选择的文件的请求码 */
+        private const val REQ_SAVE_DIAG = 0x5CA2
+        /** 每启动多少次弹一次作者赞赏码 */
+        private const val SPONSOR_EVERY = 5
         private const val KEY_PAGE = "ui_page"
         private const val KEY_ROLE = "ui_role"
         /** Shizuku 授权请求码，回调里只用来区分是不是自己发起的请求 */
@@ -4244,10 +4282,12 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         publishChecks()
     }
 
-    /** 按「开关 + 是否前台 + 服务是否在跑 + 有没有权限」四个条件决定悬浮窗去留 */
-    /** 状态流触发的按需同步：只在「该显示但没显示 / 不该显示却显示着」时才做系统调用，避免每秒 add/remove 或重复查询权限 */
+    /**
+     * 状态流触发的按需同步：只在「该显示但没显示 / 不该显示却显示着」时才做系统调用，避免每秒 add/remove 或重复查询权限。
+     * 规则：只要保活开关开着、服务在跑、有悬浮窗权限就显示 —— App 在前台（任意页签）也显示，不再只限于后台。
+     */
     private fun maybeSyncOverlay() {
-        val want = keepAlive && !resumed && LinkBus.status.running
+        val want = keepAlive && LinkBus.status.running
         val showing = OverlayHud.isShowing()
         if (want == showing) {
             if (showing) OverlayHud.update(LinkBus.status)
@@ -4257,8 +4297,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         syncOverlay()
     }
 
+    /** 保活开关 + 服务运行中 + 悬浮窗权限：满足即显示（前台界面内、切换任意页签都保留） */
     private fun syncOverlay() {
-        val shouldShow = keepAlive && !resumed && LinkBus.status.running && OverlayHud.canDraw(this)
+        val shouldShow = keepAlive && LinkBus.status.running && OverlayHud.canDraw(this)
         if (shouldShow) {
             OverlayHud.show(this)
             OverlayHud.update(LinkBus.status)

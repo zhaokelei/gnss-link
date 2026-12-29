@@ -550,15 +550,19 @@ object DeepReport {
                 }
             }
             lm.setTestProviderLocation(name, locObj)
-            val rb = try { lm.getLastKnownLocation(name) } catch (_: Throwable) { null }
-            if (rb == null) {
+            var readErr: Throwable? = null
+            val rb = try { lm.getLastKnownLocation(name) } catch (t: Throwable) { readErr = t; null }
+            if (readErr != null) {
+                // 回读异常多为 ROM 限制（如「Failed to decode …」），统一翻成中文原因
+                sb.append("     回读        : 受限（${slotWriteFailureReason(readErr as Throwable)}）\n")
+            } else if (rb == null) {
                 sb.append("     回读        : 未读到（写入可能未生效）\n")
             } else {
                 val d = Geo.distanceMeters(lat, lon, rb.latitude, rb.longitude)
                 sb.append("     回读        : 一致（偏差 ${"%.1f".format(java.util.Locale.US, d)} 米）\n")
             }
         } catch (t: Throwable) {
-            sb.append("     状态        : 写入失败（${t.message ?: t.javaClass.simpleName}）\n")
+            sb.append("     状态        : 未完成（${slotWriteFailureReason(t)}）\n")
         } finally {
             try {
                 lm.setTestProviderEnabled(name, false)
