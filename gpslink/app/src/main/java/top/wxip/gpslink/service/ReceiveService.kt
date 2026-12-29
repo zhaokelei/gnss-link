@@ -36,6 +36,7 @@ import top.wxip.gpslink.core.Protocol
 import top.wxip.gpslink.core.Role
 import top.wxip.gpslink.core.SatStats
 import top.wxip.gpslink.core.SatWire
+import top.wxip.gpslink.core.TelemetryLog
 import top.wxip.gpslink.core.TrackRecorder
 import top.wxip.gpslink.mock.InjectionProfile
 import top.wxip.gpslink.mock.InjectionProfiles
@@ -308,14 +309,31 @@ class ReceiveService : Service() {
     /** 有界预测 + 断链桥接：跳变拒绝、最多 1.5s 线性外推、5s 内保持最后位置、残差平滑都在这里 */
     private var predictor = PredictionEngine()
 
-    /** 按偏好构造预测引擎：关闭预测 / 关闭桥接时把对应窗口设为 0（直接按帧注入 / 不保持） */
+    /**
+     * 断链判定的静默容忍区间：1Hz 发送允许丢 1~2 帧、系统调度抖动 0.5 秒也不会误报断链。
+     * 下限 3.5 秒（1Hz 发送容忍 3 秒帧间隔），上限 4.5 秒（仍留在 5 秒桥接窗口内）。
+     */
+    private val bridgeAfterMinMs = 3500L
+    private val bridgeAfterMaxMs = 4500L
+
+    /** 最近帧间隔的指数滑动平均（毫秒），用于让断链判定阈值跟随实际发送节奏自适应 */
+    private var frameGapEmaMs = 1000.0
+
+    /**
+     * 按偏好构造预测引擎：关闭预测 / 关闭桥接时把对应窗口设为 0（直接按帧注入 / 不保持）。
+     * 注意「断链判定阈值」与「外推窗口」分开：外推封顶 1.5 秒后先原地停住，
+     * 静默超过 bridgeAfterMs（3.5 秒起）才判为断链保持，避免轻微晚到就闪「断链保持」。
+     */
     private fun buildPredictor(): PredictionEngine {
         val predict = Prefs.loadPredictEnabled(this)
         val bridge = Prefs.loadBridgeEnabled(this)
+        frameGapEmaMs = 1000.0
         return PredictionEngine(
             maxPredictMs = if (predict) 1500L else 0L,
             bridgeMaxMs = if (bridge) 5000L else 0L
-        )
+        ).also {
+            it.bridgeAfterMs = if (bridge) bridgeAfterMinMs else 0L
+        }
     }
 
     /** 断链状态机：0=正常 1=桥接保持 2=超时保持（用于只在跳变点写日志） */
@@ -649,7 +667,7 @@ class ReceiveService : Service() {
                 if (latest != null) {
                     lastFrame = latest
                     lastFrameElapsed = SystemClock.elapsedRealtime()
-                    injectNow(latest)
+                    injectNow(latest, logOk = true)
                     LinkBus.update {
                         it.copy(
                             lat = latest.lat, lon = latest.lon,
@@ -1169,6 +1187,18 @@ class ReceiveService : Service() {
             }
             return false
         }
+        // 断链判定阈值随实际帧间隔自适应：正常 1Hz 为 3.5 秒；源较慢（如 2~2.5 秒一帧）时放宽到最多 4.5 秒，
+        // 让「偶发晚到 / 单帧丢失」不再触发运行中与断链保持来回闪
+        if (lastFrameElapsed > 0L) {
+            val gap = now - lastFrameElapsed
+            if (gap in 100L..8000L) {
+                frameGapEmaMs = frameGapEmaMs * 0.7 + gap * 0.3
+            }
+        }
+        if (Prefs.loadBridgeEnabled(this)) {
+            predictor.bridgeAfterMs = (frameGapEmaMs * 2.0).toLong()
+                .coerceIn(bridgeAfterMinMs, bridgeAfterMaxMs)
+        }
         // 轨迹记录：开关打开时自动开始，逐帧落盘，便于离线复现
         if (Prefs.loadTrackEnabled(this)) {
             if (!TrackRecorder.isRecording) {
@@ -1195,17 +1225,21 @@ class ReceiveService : Service() {
         )
     }
 
-    private fun injectNow(f: LocationFrame) {
+    private fun injectNow(f: LocationFrame, logOk: Boolean = false) {
         try {
             if (engine.inject(f, satStats)) {
                 lastInjected = f
                 failStreak = 0
+                val provider = engine.activeProviders.joinToString("/").ifEmpty { "未知" }
                 if (!loggedFirstInject) {
                     loggedFirstInject = true
-                    val provider = engine.activeProviders.joinToString("/").ifEmpty { "未知" }
                     LinkBus.log(
                         "注入开始 · provider=$provider · 坐标 (${fmt6(f.lat)}, ${fmt6(f.lon)})"
                     )
+                }
+                // 每次收到新帧并注入成功都写一条「注入成功 OK」；10Hz 外推补点与固定点循环不写，避免刷屏
+                if (logOk) {
+                    LinkBus.log(TelemetryLog.injectOk(provider, f.lat, f.lon, f.accuracy))
                 }
                 return
             }
@@ -1633,7 +1667,8 @@ class ReceiveService : Service() {
                 }
 
                 // 收到就立刻注入一次，保证零延迟；两次帧之间的补点由 injector 定时器负责。
-                injectNow(frame)
+                // 新帧注入成功写一条「注入成功 OK」日志（补点定时器不逐条写）
+                injectNow(frame, logOk = true)
 
                 LinkBus.update {
                     it.copy(

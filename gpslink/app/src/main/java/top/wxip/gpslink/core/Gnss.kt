@@ -213,4 +213,58 @@ object Gnss {
     /** 明细文案：如「北斗 B1I+B1C+B2a · GPS L1+L5 · Galileo E1+E5a」 */
     fun bandSummaryDetail(list: List<SatInfo>): String =
         bandsByConstellation(list).joinToString(" · ") { (name, bands) -> "$name ${bands.joinToString("+")}" }
+    // ---------------------------------------------------------------- 卫星信号强度分级
+
+    /** 卫星信号强度等级：强 / 中 / 弱（没有任何可用信号时为 NONE，界面显示「—」） */
+    enum class SignalGrade(val label: String) {
+        NONE("—"),
+        WEAK("弱"),
+        MEDIUM("中"),
+        STRONG("强")
+    }
+
+    /**
+     * 卫星信号强度统计结果。
+     *
+     * @param grade   强 / 中 / 弱 / 无信号
+     * @param avgCn0  参与定位（或可用）卫星的平均载噪比 C/N0，单位 dB-Hz；无数据为 0
+     * @param used    参与定位（usedInFix）的卫星数
+     * @param total   可见卫星总数
+     */
+    data class SignalStats(
+        val grade: SignalGrade,
+        val avgCn0: Double,
+        val used: Int,
+        val total: Int
+    )
+
+    /**
+     * 卫星信号强度判断（强 / 中 / 弱）。
+     *
+     * 口径：
+     *  - 平均载噪比 [SignalStats.avgCn0]：只统计「参与定位（usedInFix）且 cn0 > 0」的卫星；
+     *    没有参与定位星时退回全部 cn0 > 0 的可见星；不把 cn0 = 0 的刚捕获/未跟踪星算进平均，
+     *    避免可见星列表很长（如 48 颗）时把平均值拉成假象。
+     *  - 分级阈值（行业常用经验值：开阔地强星 30~45 dB-Hz，参与定位一般要求 ≥ 20~25）：
+     *      强：参与定位 ≥ 6 颗 且 平均 C/N0 ≥ 31 dB-Hz（开阔地典型）
+     *      中：平均 C/N0 ≥ 22 dB-Hz（城市/窗边常见，可正常定位）
+     *      弱：其余有信号情况；或参与定位不足 4 颗、没有任何参与定位星
+     *      无信号：没有任何 cn0 > 0 的卫星
+     * 该分级用于界面快速判读，不替代系统给出的 accuracy 精度值。
+     */
+    fun signalStats(list: List<SatInfo>): SignalStats {
+        val used = list.count { it.usedInFix }
+        val total = list.size
+        val usedWithCn0 = list.filter { it.usedInFix && it.cn0 > 0f }
+        val base = usedWithCn0.ifEmpty { list.filter { it.cn0 > 0f } }
+        val avg = if (base.isEmpty()) 0.0 else base.sumOf { it.cn0.toDouble() } / base.size
+        val grade = when {
+            base.isEmpty() -> SignalGrade.NONE
+            used == 0 || used < 4 -> SignalGrade.WEAK
+            avg >= 31.0 && used >= 6 -> SignalGrade.STRONG
+            avg >= 22.0 -> SignalGrade.MEDIUM
+            else -> SignalGrade.WEAK
+        }
+        return SignalStats(grade, avg, used, total)
+    }
 }

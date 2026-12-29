@@ -308,17 +308,39 @@
 
             <LinearLayout style="@style/GnssCard">
 
-                <TextView
-                    style="@style/GnssCardTitle"
-                    android:layout_width="wrap_content"
+                <LinearLayout
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="注入档案" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        style="@style/GnssCardTitle"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="注入档案" />
+
+                    <TextView
+                        android:id="@+id/profile_scope_tag"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="8dp"
+                        android:background="@drawable/bg_tag"
+                        android:paddingLeft="8dp"
+                        android:paddingTop="2dp"
+                        android:paddingRight="8dp"
+                        android:paddingBottom="2dp"
+                        android:text="仅接收端生效"
+                        android:textColor="@color/brand"
+                        android:textSize="11sp" />
+                </LinearLayout>
 
                 <TextView
                     style="@style/GnssHint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="决定接收端向哪些系统定位源写入模拟位置；换档案后地图仍不动时可以逐个试。" />
+                    android:layout_marginTop="4dp"
+                    android:text="仅用于接收端：决定把收到的定位写入哪些系统定位源，换档案后地图仍不动时可以逐个试。发送端只负责采集并上报本机定位，不使用注入档案。" />
 
                 <LinearLayout
                     android:id="@+id/profile_list"
@@ -332,7 +354,7 @@
                     style="@style/GnssHint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="当前选择：智能适配（开始接收后生效）"
+                    android:text="当前选择：智能适配（仅接收端生效，开始接收后应用）"
                     android:textColor="@color/brand" />
             </LinearLayout>
 

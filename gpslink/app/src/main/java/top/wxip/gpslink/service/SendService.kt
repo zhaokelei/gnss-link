@@ -21,6 +21,7 @@ import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -28,6 +29,7 @@ import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import top.wxip.gpslink.MainActivity
 import top.wxip.gpslink.R
+import top.wxip.gpslink.core.FrameKeepAlive
 import top.wxip.gpslink.core.LinkBus
 import top.wxip.gpslink.core.LocationFrame
 import top.wxip.gpslink.core.NetInfo
@@ -39,6 +41,7 @@ import top.wxip.gpslink.core.Role
 import top.wxip.gpslink.core.SatInfo
 import top.wxip.gpslink.core.SatWire
 import top.wxip.gpslink.core.SatelliteMonitor
+import top.wxip.gpslink.core.TelemetryLog
 import top.wxip.gpslink.mock.ShizukuHelper
 import top.wxip.gpslink.mock.ShizukuOps
 import top.wxip.gpslink.transport.BleClient
@@ -174,6 +177,20 @@ class SendService : Service(), LocationListener {
 
     @Volatile
     private var lastLocSentAt = 0L
+
+    /** 最近一次采集到的真实定位帧与采集时刻（单调时钟）：源停更时做保活重发的基准 */
+    @Volatile
+    private var lastLocFrame: LocationFrame? = null
+    @Volatile
+    private var lastLocFrameAtElapsed = 0L
+
+    /** 最近一次收到系统定位回调的单调时刻：用来判断定位源是否停更 */
+    @Volatile
+    private var lastLocCallbackAt = 0L
+
+    /** 最近一次发出定位帧（真实回调或保活重发）的单调时刻 */
+    @Volatile
+    private var lastLocSentElapsed = 0L
 
     /** 上一次定位的采集时刻，用来判断 GPS 是否出了新点 */
     private var lastFixTimeMs = 0L
@@ -577,15 +594,20 @@ class SendService : Service(), LocationListener {
         } else if (now - lastGpsFixAt < 5000) {
             return
         }
+        // 走一次有效的定位源回调就打点：源停更保活只看“真的没有回调”，不含被忽略的 network 回调
+        lastLocCallbackAt = SystemClock.elapsedRealtime()
 
-        // 定位时刻没变 = GPS 没出新点（系统重复回调旧值）：
-        // 降到最多 2 秒补发一次，既让接收端知道链路还活着，
-        // 又不会把同一帧当成新数据反复推送、掩盖「源已停止更新」。
+        // 定位时刻没变 = 系统重复回调同一旧值：仍按采样周期发送（而不是压到 2 秒一次）。
+        // 压到 2 秒会让接收端每 2 秒就闪一次「断链保持」；源是否停更由 srcAgeMs 如实体现，
+        // 真正长时间没有回调时再交给保活重发补帧（见 keepAliveResendIfNeeded）。
         val sameFix = location.time > 0 && location.time == lastFixTimeMs
         lastFixTimeMs = location.time
-        if (sameFix && System.currentTimeMillis() - lastLocSentAt < 2000) return
+        val minRepeatGap = (sampleIntervalMs * 3L / 4L).coerceAtLeast(400L)
+        if (sameFix && System.currentTimeMillis() - lastLocSentAt < minRepeatGap) return
 
         val frame = LocationFrame.fromLocation(location)
+        lastLocFrame = frame
+        lastLocFrameAtElapsed = SystemClock.elapsedRealtime()
 
         // NMEA 输出与 UDP/蓝牙链路相互独立：只要开了就推送，
         // 不要求先配对接收端，车机连上就能拿到语句
@@ -609,10 +631,44 @@ class SendService : Service(), LocationListener {
         } else if (peer == null) {
             return
         }
-        val payload = frame.toJson(sid, ++seq).toString().toByteArray(Charsets.UTF_8)
+        val seqNo = ++seq
+        val payload = frame.toJson(sid, seqNo).toString().toByteArray(Charsets.UTF_8)
         lastLocPayload = payload
         lastLocSentAt = System.currentTimeMillis()
-        sendBytes(payload)
+        lastLocSentElapsed = SystemClock.elapsedRealtime()
+        // 每次定位帧真正发出成功后记一条日志：序号、坐标、精度、速度与去向一目了然
+        sendBytes(
+            payload,
+            okLog = TelemetryLog.sendOk(seqNo, frame.lat, frame.lon, frame.accuracy, frame.speed, currentTargetLabel())
+        )
+    }
+
+    /**
+     * 源定位停更时的保活重发：室内无 GPS（卫星 0/48）只有网络定位或静止时，
+     * 系统回调可能数秒才来一次；这里按采样周期重发最近一帧，坐标不变、源点年龄如实累加，
+     * 让接收端不会在「运行中 / 断链保持」之间来回闪。正常回调活跃时不会触发。
+     */
+    private fun keepAliveResendIfNeeded(nowMs: Long) {
+        val base = lastLocFrame ?: return
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (!FrameKeepAlive.shouldResend(nowElapsed, lastLocCallbackAt, lastLocSentElapsed, sampleIntervalMs)) return
+        val frame = FrameKeepAlive.rebase(base, nowElapsed - lastLocFrameAtElapsed, nowMs)
+        val seqNo = ++seq
+        val payload = frame.toJson(sid, seqNo).toString().toByteArray(Charsets.UTF_8)
+        lastLocPayload = payload
+        lastLocSentAt = nowMs
+        lastLocSentElapsed = nowElapsed
+        sendBytes(
+            payload,
+            okLog = TelemetryLog.sendOk(seqNo, frame.lat, frame.lon, frame.accuracy, frame.speed, currentTargetLabel()) + " · 保活重发"
+        )
+    }
+
+    /** 发送去向的可读标签（用于发送成功日志） */
+    private fun currentTargetLabel(): String = when {
+        link == "ble" -> "蓝牙 BLE"
+        link == "rfcomm" -> "蓝牙 RFCOMM → " + btMac.ifBlank { "已配对设备" }
+        else -> "UDP → ${peer?.hostAddress ?: "?"}:$peerPort"
     }
 
     @Deprecated("Deprecated in API 29, 仍需实现以兼容旧系统")
@@ -773,18 +829,22 @@ class SendService : Service(), LocationListener {
         val payload = lastLocPayload ?: return
         if (System.currentTimeMillis() - lastLocSentAt < 3000) return
         lastLocSentAt = System.currentTimeMillis()
-        sendBytes(payload, countRate = false)
+        sendBytes(payload, countRate = false, okLog = "补发成功 OK · 接收端未收到定位帧，已重发最近一帧")
         logOnce("接收端未收到定位帧，已补发最新一帧")
     }
 
-    /** 统一出口：蓝牙走 RFCOMM 写流，局域网走 UDP 单播。两种都放到后台线程。 */
-    private fun sendBytes(payload: ByteArray, countRate: Boolean = true) {
+    /**
+     * 统一出口：蓝牙走 RFCOMM 写流，局域网走 UDP 单播。两种都放到后台线程。
+     * [okLog] 非空时，仅在该包真正发送成功后写入运行日志（供逐帧「发送成功 OK」提示用）。
+     */
+    private fun sendBytes(payload: ByteArray, countRate: Boolean = true, okLog: String? = null) {
         val h = sendHandler ?: return
         h.post {
             if (link == "ble") {
                 if (ble?.write(payload) == true) {
                     if (countRate) sentInWindow++
                     txCount++
+                    if (okLog != null) LinkBus.log(okLog)
                 }
                 return@post
             }
@@ -792,6 +852,7 @@ class SendService : Service(), LocationListener {
                 if (bt?.send(payload) == true) {
                     if (countRate) sentInWindow++
                     txCount++
+                    if (okLog != null) LinkBus.log(okLog)
                 }
                 return@post
             }
@@ -801,6 +862,7 @@ class SendService : Service(), LocationListener {
                 socket?.send(DatagramPacket(payload, payload.size, target, peerPort))
                 if (countRate) sentInWindow++
                 txCount++
+                if (okLog != null) LinkBus.log(okLog)
             } catch (t: Throwable) {
                 logOnce("发送失败：${t.message}")
             }
@@ -834,6 +896,8 @@ class SendService : Service(), LocationListener {
             // 卫星快照每 2 秒发一次，不跟定位帧同频 —— 它变化慢，没必要每帧都发
             val nowMs = System.currentTimeMillis()
             val linked = if (useBt) bt?.connected == true else peer != null
+            // 源定位停更保活：已连接时检查是否需要重发最近一帧，避免接收端误判为断链
+            if (linked) keepAliveResendIfNeeded(nowMs)
             // 卫星快照每秒同步一次（原来 2 秒，接收端看起来明显滞后）；连上对端瞬间也会立即补发
             if (linked && latestSats.isNotEmpty() && nowMs - lastSatSentAt >= 1000) {
                 sendSatsNow()

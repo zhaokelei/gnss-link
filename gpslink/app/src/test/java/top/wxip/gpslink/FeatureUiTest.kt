@@ -331,4 +331,24 @@ class FeatureUiTest {
         // 运行日志已回到连接页
         assertTrue(activity.findViewById<android.view.View>(R.id.logs) != null)
     }
+    @Test
+    fun `注入档案卡片标明仅接收端生效`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        val tag = activity.findViewById<TextView>(R.id.profile_scope_tag)
+        assertTrue("缺少仅接收端提示标签", tag != null && tag.text.toString().contains("仅接收端"))
+        val state = activity.findViewById<TextView>(R.id.profile_state).text.toString()
+        assertTrue("当前选择文案应标明仅接收端生效，实际：$state", state.contains("仅接收端生效"))
+    }
+    @Test
+    fun `实时状态包含卫星信号强度与参与定位瓦片`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        val sig = activity.findViewById<TextView>(R.id.link_sig)
+        val sub = activity.findViewById<TextView>(R.id.link_sig_sub)
+        val sats = activity.findViewById<TextView>(R.id.link_sats)
+        assertTrue("实时状态缺少卫星信号瓦片", sig != null && sub != null && sats != null)
+        assertEquals("无卫星数据时信号强度应显示 —", "—", sig.text.toString())
+        assertEquals("0/0", sats.text.toString())
+    }
 }

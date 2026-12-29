@@ -562,4 +562,41 @@ class PredictionEngineTest {
         assertFalse(outWin.stale)
         assertEquals(13.0, distFromOrigin(outWin.lat, outWin.lon), 0.05)
     }
+    @Test
+    fun `放宽断链阈值后1Hz单帧晚到不再进入断链保持`() {
+        val engine = PredictionEngine().also { it.bridgeAfterMs = 3500L }
+        engine.onFrame(originLat, originLon, 10f, 90f, 5f, 0L, 0L)
+
+        // 外推封顶（1.5s）后、断链阈值（3.5s）前：位置停在封顶终点，但不亮断链保持
+        val wait = engine.snapshot(2500L)!!
+        assertFalse(wait.bridging)
+        assertFalse(wait.stale)
+        assertEquals(0f, wait.speed)
+        // 1Hz 发送丢 1 帧变 2 秒间隔：仍属正常，不闪「断链保持」
+        assertFalse(engine.snapshot(2000L)!!.bridging)
+
+        // 超过 3.5 秒才进入断链保持，超过 5 秒转 stale
+        assertTrue(engine.snapshot(3501L)!!.bridging)
+        assertFalse(engine.snapshot(3501L)!!.stale)
+        assertTrue(engine.snapshot(5001L)!!.stale)
+    }
+
+    @Test
+    fun `断链阈值边界3500仍算正常3501才算断链`() {
+        val engine = PredictionEngine().also { it.bridgeAfterMs = 3500L }
+        engine.onFrame(originLat, originLon, 0f, 0f, 5f, 0L, 0L)
+        assertFalse(engine.snapshot(3500L)!!.bridging)
+        assertTrue(engine.snapshot(3501L)!!.bridging)
+    }
+
+    @Test
+    fun `关闭有界预测时也不会一过帧就断链`() {
+        val engine = PredictionEngine(maxPredictMs = 0L, bridgeMaxMs = 5000L).also { it.bridgeAfterMs = 3500L }
+        engine.onFrame(originLat, originLon, 10f, 90f, 5f, 0L, 0L)
+        // 关闭预测：位置直接停在基准帧，但 3.5 秒内不报断链保持
+        assertFalse(engine.snapshot(2000L)!!.bridging)
+        assertFalse(engine.snapshot(2000L)!!.stale)
+        assertTrue(engine.snapshot(3501L)!!.bridging)
+        assertTrue(engine.snapshot(5001L)!!.stale)
+    }
 }

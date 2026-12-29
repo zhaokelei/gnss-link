@@ -1269,18 +1269,23 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     private fun applyLogBoxHeight() {
         val tv = findViewById<TextView>(R.id.logs) ?: return
         val dm = resources.displayMetrics
+        // 日志一律自动换行、不横向裁剪，也不设 maxLines 截断（否则长日志折行后会把最新几条截掉）；
+        // 行距略微放宽，中英文混排换行后不会互相挤压遮挡。
+        tv.setHorizontallyScrolling(false)
+        tv.maxLines = Int.MAX_VALUE
+        tv.setLineSpacing(0f, 1.12f)
         // 横屏矮屏（如屏高 360dp）下上限可能小于常规最小值，不能用 coerceIn(min, max) 硬夹，
         // 之前因此抛 IllegalArgumentException(Cannot coerce value to an empty range) 导致横屏闪退。
         // 这里全部用 minOf/maxOf 保证任何屏幕比例都有合法正值且单调。
         val h = dm.heightPixels.coerceAtLeast(1)
         val density = dm.density
         val collapsedPx = minOf(
-            (140f * density).toInt(),
-            maxOf((64f * density).toInt(), (h * 0.20f).toInt())
+            (180f * density).toInt(),
+            maxOf((96f * density).toInt(), (h * 0.22f).toInt())
         )
         val expandedPx = maxOf(
             collapsedPx,
-            minOf((320f * density).toInt(), maxOf((120f * density).toInt(), (h * 0.38f).toInt()))
+            minOf((360f * density).toInt(), maxOf((160f * density).toInt(), (h * 0.40f).toInt()))
         )
         val target = if (logExpanded) expandedPx else collapsedPx
         if (tv.layoutParams.height != target) {
@@ -1791,7 +1796,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         val stateText = when {
             s.running && s.role == Role.RECEIVER ->
                 "当前生效：${profileLabel()}" + if (s.injectProfile.isNotBlank()) "（运行中：${s.injectProfile}）" else ""
-            else -> "当前选择：${profileLabel()}（开始接收后生效）"
+            else -> "当前选择：${profileLabel()}（仅接收端生效，开始接收后应用）"
         }
         val stateView = findViewById<TextView>(R.id.profile_state) ?: return
         if (stateView.text.toString() != stateText) stateView.text = stateText
@@ -2364,6 +2369,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 // 卫星页「信号与卫星详情」实时刷新；本机地址列表在地址变化时才重建
                 renderSatDetail(d)
                 renderHeroMetrics(d)
+                renderLinkSignal()
                 renderLanAddrs()
             }
             "satellites" -> {
@@ -2371,12 +2377,14 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                     d?.optString("source")?.ifBlank { null } ?: getString(R.string.page_sat_subtitle)
                 findViewById<SatelliteSkyView>(R.id.sky).setSatellites(lastSatList)
                 findViewById<SatelliteBarsView>(R.id.bars).setSatellites(lastSatList)
+                val sigStats = Gnss.signalStats(lastSatList)
                 findViewById<TextView>(R.id.sat_visible).text = lastSatList.size.toString()
-                findViewById<TextView>(R.id.sat_used).text = lastSatList.count { it.usedInFix }.toString()
-                val avg = if (lastSatList.isEmpty()) 0.0
-                else lastSatList.sumOf { it.cn0.toDouble() } / lastSatList.size
+                findViewById<TextView>(R.id.sat_used).text = sigStats.used.toString()
+                // 平均信噪比按「参与定位卫星」统计（不再被 cn0=0 的弱星/刚捕获星拉低）
                 findViewById<TextView>(R.id.sat_snr).text =
-                    if (lastSatList.isEmpty()) "—" else "%.1f dB-Hz".format(avg)
+                    if (sigStats.grade == Gnss.SignalGrade.NONE) "—" else "%.1f dB-Hz".format(sigStats.avgCn0)
+                // 连接页「实时状态」里的卫星信号强度与参与定位数同步刷新
+                renderLinkSignal()
 
                 // 按星座分别统计频段：GPS L1/L2/L5、北斗 B1I/B1C/B2a/B2b/B3I、
                 // Galileo E1/E5a/E5b/E6、GLONASS G1/G2/G3、QZSS L1/L2/L5/L6、NavIC L5/S；
@@ -2699,6 +2707,27 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
      * 卫星页「信号与卫星详情」实时数据：大号坐标、航行仪表、2×3 数据网格与链路三灯。
      * 布局在竖屏/横屏两套文件里都存在同样的 id，这里一律安全调用。
      */
+    /**
+     * 连接页「实时状态」瓦片：卫星信号强度（强 / 中 / 弱）+ 平均载噪比 + 参与定位星数。
+     * 数据随 [lastSatList]（发送端本机 GNSS 或接收端从发送端同步的卫星快照）实时刷新。
+     */
+    private fun renderLinkSignal() {
+        val sig = findViewById<TextView>(R.id.link_sig) ?: return
+        val st = Gnss.signalStats(lastSatList)
+        val label = if (st.grade == Gnss.SignalGrade.NONE) "—" else st.grade.label
+        if (sig.text.toString() != label) sig.text = label
+        val color = when (st.grade) {
+            Gnss.SignalGrade.STRONG -> R.color.ok
+            Gnss.SignalGrade.MEDIUM -> R.color.warn
+            Gnss.SignalGrade.WEAK -> R.color.error
+            Gnss.SignalGrade.NONE -> R.color.text_secondary
+        }
+        sig.setTextColor(ContextCompat.getColor(this, color))
+        findViewById<TextView>(R.id.link_sig_sub)?.text =
+            if (st.grade == Gnss.SignalGrade.NONE) "等待卫星数据" else "平均 %.0f dB-Hz".format(st.avgCn0)
+        findViewById<TextView>(R.id.link_sats)?.text = "${st.used}/${st.total}"
+    }
+
     private fun renderSatDetail(d: JSONObject) {
         val running = d.optBoolean("running")
         val role = d.optString("role")

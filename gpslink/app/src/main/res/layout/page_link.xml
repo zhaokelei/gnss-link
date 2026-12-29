@@ -128,6 +128,18 @@
                     <TextView android:id="@+id/fix_count" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0" />
                 </LinearLayout>
             </LinearLayout>
+
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                <LinearLayout style="@style/GnssTile" android:layout_weight="1">
+                    <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="卫星信号" />
+                    <TextView android:id="@+id/link_sig" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="—" />
+                    <TextView android:id="@+id/link_sig_sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:singleLine="true" android:text="" android:textColor="@color/text_secondary" android:textSize="11sp" />
+                </LinearLayout>
+                <LinearLayout style="@style/GnssTile" android:layout_marginLeft="10dp" android:layout_weight="1">
+                    <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="参与定位" />
+                    <TextView android:id="@+id/link_sats" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0/0" />
+                </LinearLayout>
+            </LinearLayout>
         </LinearLayout>
         <android.widget.Button android:id="@+id/btn_open_sat" style="@style/GnssLinkBtn" android:text="查看信号与卫星详情  ›" />
         <LinearLayout style="@style/GnssCard">
@@ -145,7 +157,7 @@
                 <android.widget.Button android:id="@+id/btn_log_toggle" style="@style/GnssStepBtn" android:layout_marginLeft="8dp" android:text="展开 ▾" />
                 <android.widget.Button android:id="@+id/btn_clear_log" style="@style/GnssStepBtn" android:layout_marginLeft="8dp" android:text="清除日志" />
             </LinearLayout>
-            <TextView android:id="@+id/logs" android:layout_width="match_parent" android:layout_height="140dp" android:layout_marginTop="10dp" android:background="@drawable/bg_field" android:fontFamily="monospace" android:maxHeight="240dp" android:maxLines="500" android:minLines="6" android:scrollbars="vertical" android:padding="12dp" android:text="暂无日志" android:textColor="@color/log_text" android:textSize="@dimen/caption_text" />
+            <TextView android:id="@+id/logs" android:layout_width="match_parent" android:layout_height="140dp" android:layout_marginTop="10dp" android:background="@drawable/bg_field" android:fontFamily="monospace" android:scrollbars="vertical" android:padding="12dp" android:text="暂无日志" android:textColor="@color/log_text" android:textSize="@dimen/caption_text" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

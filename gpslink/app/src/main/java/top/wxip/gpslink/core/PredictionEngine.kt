@@ -11,8 +11,9 @@ import kotlin.math.sin
  * 也分不清「短暂断链」和「发送端停摆」，这里把相关状态机统一收口：
  *
  *  1. 有界预测：沿最后一帧的 speed/bearing 最多外推 [maxPredictMs]，到顶就停在终点，不再继续漂。
- *  2. 断链桥接：距上一帧超过 [maxPredictMs] 但在 [bridgeMaxMs] 以内，保持在封顶终点、
- *     速度视为 0，标记 bridging；超过 [bridgeMaxMs] 仍保持该位置，改为标记 stale。
+ *  2. 断链桥接：外推封顶（[maxPredictMs]）后先停在终点，静默超过 [bridgeAfterMs] 才标记
+ *     bridging（默认等于 maxPredictMs，接收端放宽到 3.5~4.5 秒自适应）；超过 [bridgeMaxMs]
+ *     仍保持该位置，改为标记 stale。
  *  3. 跳变拒绝：旧帧在移动（speed >= [minSpeed]）且新帧偏离「旧帧外推到新帧时刻的位置」
  *     超过 [jumpRejectMeters] 时视为 GPS 跳点，整帧丢弃、不污染基准；旧帧静止时的瞬移、
  *     以及旧帧已超出预测窗口（桥接 / 停摆后重新上线）的新帧一律接受。
@@ -73,6 +74,16 @@ class PredictionEngine(
     var rejectedFrames: Long = 0L
         private set
 
+    /**
+     * 距上一帧超过多少毫秒才判定「断链保持」（bridging）。
+     *
+     * 与外推窗口 [maxPredictMs] 解耦：外推到顶后先原地停住（无感），
+     * 只有静默超过这个阈值才亮「断链保持」告警。默认等于 [maxPredictMs] 保持旧语义；
+     * 接收端会把它放宽到 3.5~4.5 秒（随实际帧间隔自适应），避免 1Hz 发送时
+     * 单帧丢失或系统调度抖动就反复在「运行中 / 断链保持」之间闪烁。
+     */
+    var bridgeAfterMs: Long = maxPredictMs
+
     // ---- 基准帧 ----
     private var baseLat = 0.0
     private var baseLon = 0.0
@@ -128,9 +139,11 @@ class PredictionEngine(
             )
         }
 
-        // 超过预测窗口：停在封顶终点，不继续漂、不叠加残差，速度视为 0
+        // 超过预测窗口：停在封顶终点，不继续漂、不叠加残差，速度视为 0。
+        // 静默时长先落在 (maxPredictMs, bridgeAfterMs] 的宽限区间：位置停住但不亮断链告警；
+        // 超过 bridgeAfterMs 才开始 bridging，超过 bridgeMaxMs 转为 stale。
         val p = basePositionAt(maxPredictMs)
-        val bridging = elapsed <= bridgeMaxMs
+        val bridging = elapsed > bridgeAfterMs && elapsed <= bridgeMaxMs
         return Snapshot(
             lat = p.lat,
             lon = p.lon,
@@ -138,7 +151,7 @@ class PredictionEngine(
             bearing = baseBearing,
             srcAgeMs = baseSrcAgeMs + elapsed,
             bridging = bridging,
-            stale = !bridging
+            stale = elapsed > bridgeMaxMs
         )
     }
 
