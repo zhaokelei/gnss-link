@@ -1,5 +1,6 @@
 package top.wxip.gpslink.ui
 
+import android.app.AppOpsManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -7,6 +8,7 @@ import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
+import android.os.Process
 import android.provider.Settings
 import android.text.TextUtils
 import android.util.Log
@@ -72,17 +74,35 @@ object OverlayHud {
     /** 最近一次运行状态：视图还没建好时先存着，show 之后补渲染一次 */
     private var lastStatus: LinkStatus? = null
 
-    fun canDraw(ctx: Context): Boolean =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            try {
-                Settings.canDrawOverlays(ctx)
-            } catch (t: Throwable) {
-                Log.w(TAG, "canDrawOverlays failed", t)
-                false
-            }
-        } else {
-            true
+    fun canDraw(ctx: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        // Android 6.0 已知问题：系统设置页已允许悬浮窗，但 Settings.canDrawOverlays() 可能仍返回 false；
+        // 此时再用 AppOps 查一次 OPSTR_SYSTEM_ALERT_WINDOW 作为兜底，避免安卓 6 车机永远显示不出悬浮窗。
+        val bySettings = try {
+            Settings.canDrawOverlays(ctx)
+        } catch (t: Throwable) {
+            Log.w(TAG, "canDrawOverlays failed", t)
+            false
         }
+        if (bySettings) return true
+        return try {
+            val ops = ctx.getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
+            val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ops.unsafeCheckOpNoThrow(
+                    AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, Process.myUid(), ctx.packageName
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                ops.checkOpNoThrow(
+                    AppOpsManager.OPSTR_SYSTEM_ALERT_WINDOW, Process.myUid(), ctx.packageName
+                )
+            }
+            mode == AppOpsManager.MODE_ALLOWED
+        } catch (t: Throwable) {
+            Log.w(TAG, "overlay appops check failed", t)
+            false
+        }
+    }
 
     fun isShowing(): Boolean = hud != null
 

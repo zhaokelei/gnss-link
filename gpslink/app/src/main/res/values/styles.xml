@@ -172,8 +172,9 @@
         <item name="android:layout_width">match_parent</item>
         <item name="android:layout_height">wrap_content</item>
         <item name="android:background">@drawable/bg_hero</item>
-        <item name="android:padding">@dimen/card_pad</item>
-        <item name="android:layout_marginBottom">@dimen/card_gap</item>
+        <!-- 主卡紧凑化：内边距 20dp→12dp，所有数据与提示保留，只压缩留白与字号 -->
+        <item name="android:padding">12dp</item>
+        <item name="android:layout_marginBottom">10dp</item>
         <item name="android:orientation">vertical</item>
     </style>
 
@@ -192,7 +193,7 @@
         <item name="android:button">@null</item>
         <item name="android:background">@drawable/bg_hero_seg_item</item>
         <item name="android:textColor">@color/seg_hero_text</item>
-        <item name="android:textSize">14sp</item>
+        <item name="android:textSize">13sp</item>
         <item name="android:gravity">center</item>
         <item name="android:minHeight">0dp</item>
         <item name="android:paddingLeft">6dp</item>
@@ -204,23 +205,23 @@
 
     <style name="GnssHeroTitle">
         <item name="android:textColor">@color/hero_text</item>
-        <item name="android:textSize">23sp</item>
+        <item name="android:textSize">19sp</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:lineSpacingExtra">3dp</item>
+        <item name="android:lineSpacingExtra">1dp</item>
     </style>
 
     <style name="GnssHeroHint">
         <item name="android:textColor">@color/hero_text_muted</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:lineSpacingExtra">3dp</item>
-        <item name="android:layout_marginTop">8dp</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:lineSpacingExtra">1dp</item>
+        <item name="android:layout_marginTop">3dp</item>
     </style>
 
     <style name="GnssHeroSteps">
         <item name="android:textColor">@color/hero_text_muted</item>
         <item name="android:textSize">@dimen/caption_text</item>
-        <item name="android:lineSpacingExtra">2dp</item>
-        <item name="android:layout_marginTop">10dp</item>
+        <item name="android:lineSpacingExtra">1dp</item>
+        <item name="android:layout_marginTop">3dp</item>
     </style>
 
     <style name="GnssHeroBtnPrimary" parent="GnssBtn">

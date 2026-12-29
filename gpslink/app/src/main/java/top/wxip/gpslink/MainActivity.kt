@@ -626,8 +626,82 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         // 设置页分组折叠（缩短长页面；默认折叠低频的数据记录、诊断与维护）
         setupSettingsGroups()
 
+        // 页面内卡片折叠（默认折叠注入自检 / Shizuku / 命令行授权 / 信号链路 / 采样能力 / 本机局域网地址）
+        setupCollapsibleCards()
+
         // 给整棵视图树里的按钮 / 可点击文本统一挂上按压回弹反馈
         UiFx.bindPressFeedback(window.decorView)
+    }
+
+    // ---------------------------------------------------------------- 页面卡片折叠
+    /** 默认折叠的卡片：注入自检 / Shizuku 增强 / 命令行授权 / 信号链路状态 / 采样能力 / 本机局域网地址 */
+    private val collapsedCards = mutableSetOf("preset", "shizuku", "adb", "sat_link", "probe", "lan")
+    private val collapsibleCards = ArrayList<CollapsibleCard>()
+
+    private class CollapsibleCard(
+        val key: String,
+        val arrow: TextView?,
+        val body: List<View>
+    )
+
+    /**
+     * 卡片折叠：卡片根用 android:tag="card_xxx" 标记，头部行用 "card_xxx_hdr" 标记；
+     * 折叠时隐藏卡片内除头部外的所有直接子节点，展开时恢复。
+     */
+    private fun setupCollapsibleCards() {
+        collapsibleCards.clear()
+        val root = findViewById<View>(android.R.id.content) ?: return
+        val defs = listOf(
+            Triple("preset", R.id.preset_arrow, "card_preset"),
+            Triple("shizuku", R.id.shizuku_arrow, "card_shizuku"),
+            Triple("adb", R.id.adb_arrow, "card_adb"),
+            Triple("sat_link", R.id.sat_link_arrow, "card_sat_link"),
+            Triple("probe", R.id.probe_arrow, "card_probe"),
+            Triple("lan", R.id.lan_arrow, "card_lan")
+        )
+        for ((key, arrowId, cardTag) in defs) {
+            val card = findViewByTag(root, cardTag) ?: continue
+            val header = if (card is android.view.ViewGroup) {
+                (0 until card.childCount).map { card.getChildAt(it) }
+                    .firstOrNull { it.tag == "${cardTag}_hdr" } ?: card
+            } else card
+            val body = if (card is android.view.ViewGroup) {
+                (0 until card.childCount).map { card.getChildAt(it) }.filter { it !== header }
+            } else emptyList()
+            collapsibleCards.add(CollapsibleCard(key, findViewById<TextView>(arrowId), body))
+            header.setOnClickListener { toggleCardCollapsed(key) }
+        }
+        applyCollapsibleCards()
+    }
+
+    private fun toggleCardCollapsed(key: String) {
+        if (!collapsedCards.add(key)) collapsedCards.remove(key)
+        applyCollapsibleCards()
+    }
+
+    private fun applyCollapsibleCards() {
+        for (c in collapsibleCards) {
+            val collapsed = c.key in collapsedCards
+            c.arrow?.let { a ->
+                val label = if (collapsed) "▸" else "▾"
+                if (a.text.toString() != label) a.text = label
+            }
+            for (v in c.body) {
+                val target = if (collapsed) View.GONE else View.VISIBLE
+                if (v.visibility != target) v.visibility = target
+            }
+        }
+    }
+
+    /** 递归按 android:tag 查找视图（折叠卡片用字符串 tag 标记，横竖屏布局通用、不新增 id） */
+    private fun findViewByTag(v: View, tag: String): View? {
+        if (v.tag == tag) return v
+        if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) {
+                findViewByTag(v.getChildAt(i), tag)?.let { return it }
+            }
+        }
+        return null
     }
 
     // ---------------------------------------------------------------- 设置页分组折叠
@@ -3628,8 +3702,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     }
 
     override fun onStatus(status: LinkStatus) {
-        // 悬浮窗只在后台显示，这里顺手刷新内容，前台时 update 内部会直接返回
-        if (OverlayHud.isShowing()) OverlayHud.update(status)
+        // 悬浮窗只在后台显示：状态每次变化都对齐一次（服务异步启动时 onPause 可能还没看到 running=true，
+        // 若只在 onPause 同步一次会永远错过悬浮窗；停止后这里也会把它收起）
+        maybeSyncOverlay()
         val json = JSONObject()
             .put("running", status.running)
             .put("role", status.role.name)
@@ -4027,6 +4102,18 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     }
 
     /** 按「开关 + 是否前台 + 服务是否在跑 + 有没有权限」四个条件决定悬浮窗去留 */
+    /** 状态流触发的按需同步：只在「该显示但没显示 / 不该显示却显示着」时才做系统调用，避免每秒 add/remove 或重复查询权限 */
+    private fun maybeSyncOverlay() {
+        val want = keepAlive && !resumed && LinkBus.status.running
+        val showing = OverlayHud.isShowing()
+        if (want == showing) {
+            if (showing) OverlayHud.update(LinkBus.status)
+            return
+        }
+        if (want && !OverlayHud.canDraw(this)) return
+        syncOverlay()
+    }
+
     private fun syncOverlay() {
         val shouldShow = keepAlive && !resumed && LinkBus.status.running && OverlayHud.canDraw(this)
         if (shouldShow) {

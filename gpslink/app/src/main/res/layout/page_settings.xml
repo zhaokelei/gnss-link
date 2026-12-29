@@ -281,6 +281,7 @@
                 <RadioButton
                     android:id="@+id/inject_1000"
                     style="@style/GnssSeg"
+                    android:checked="true"
                     android:text="1 Hz" />
 
                 <RadioButton
@@ -291,8 +292,7 @@
                 <RadioButton
                     android:id="@+id/inject_100"
                     style="@style/GnssSeg"
-                    android:checked="true"
-                    android:text="10 Hz" />
+                                        android:text="10 Hz" />
             </RadioGroup>
         </LinearLayout>
 

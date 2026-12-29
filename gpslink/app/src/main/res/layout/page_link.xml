@@ -12,35 +12,33 @@
                 <TextView style="@style/GnssHeroOverline" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="GNSS LINK · 实时定位桥接" />
                 <TextView android:id="@+id/state_badge" style="@style/GnssChip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="未运行" />
             </LinearLayout>
-            <RadioGroup android:id="@+id/role" android:layout_width="match_parent" android:layout_height="@dimen/seg_height" android:layout_marginTop="14dp" android:background="@drawable/bg_hero_segment" android:orientation="horizontal" android:padding="4dp">
+            <RadioGroup android:id="@+id/role" android:layout_width="match_parent" android:layout_height="@dimen/seg_height" android:layout_marginTop="8dp" android:background="@drawable/bg_hero_segment" android:orientation="horizontal" android:padding="4dp">
                 <RadioButton android:id="@+id/role_send" style="@style/GnssHeroSeg" android:checked="true" android:text="@string/role_send" />
                 <RadioButton android:id="@+id/role_receive" style="@style/GnssHeroSeg" android:text="@string/role_receive" />
             </RadioGroup>
-            <TextView android:id="@+id/action_title" style="@style/GnssHeroTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="@string/role_desc_title" />
+            <TextView android:id="@+id/action_title" style="@style/GnssHeroTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="@string/role_desc_title" />
             <TextView android:id="@+id/action_hint" style="@style/GnssHeroHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/role_desc" />
             <TextView android:id="@+id/hero_steps" style="@style/GnssHeroSteps" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="正在检查运行条件…" />
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="bottom" android:orientation="horizontal">
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.2" android:orientation="vertical">
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="当前车速" android:textColor="@color/hero_text_muted" android:textSize="11sp" />
-                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="bottom" android:orientation="horizontal">
-                        <TextView android:id="@+id/hero_speed" android:layout_width="wrap_content" android:layout_height="wrap_content" android:includeFontPadding="false" android:singleLine="true" android:text="0" android:textColor="@color/hero_text" android:textSize="34sp" android:textStyle="bold" />
-                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="4dp" android:layout_marginBottom="4dp" android:text="km/h" android:textColor="@color/hero_text_muted" android:textSize="12sp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:gravity="center_vertical" android:orientation="horizontal">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1.2" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:singleLine="true" android:text="当前车速" android:textColor="@color/hero_text_muted" android:textSize="11sp" />
+                        <TextView android:id="@+id/hero_speed" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="4dp" android:includeFontPadding="false" android:singleLine="true" android:text="0" android:textColor="@color/hero_text" android:textSize="20sp" android:textStyle="bold" />
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="2dp" android:singleLine="true" android:text="km/h" android:textColor="@color/hero_text_muted" android:textSize="11sp" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="10dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:singleLine="true" android:text="精度" android:textColor="@color/hero_text_muted" android:textSize="11sp" />
+                        <TextView android:id="@+id/hero_acc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="4dp" android:singleLine="true" android:text="—" android:textColor="@color/hero_text" android:textSize="13sp" android:textStyle="bold" />
+                    </LinearLayout>
+                    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="10dp" android:gravity="center_vertical" android:orientation="horizontal">
+                        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:singleLine="true" android:text="卫星" android:textColor="@color/hero_text_muted" android:textSize="11sp" />
+                        <TextView android:id="@+id/hero_sats" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="4dp" android:singleLine="true" android:text="—" android:textColor="@color/hero_text" android:textSize="13sp" android:textStyle="bold" />
                     </LinearLayout>
                 </LinearLayout>
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="0.8" android:gravity="end" android:orientation="vertical">
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="精度" android:textColor="@color/hero_text_muted" android:textSize="11sp" />
-                    <TextView android:id="@+id/hero_acc" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:singleLine="true" android:text="—" android:textColor="@color/hero_text" android:textSize="15sp" android:textStyle="bold" />
-                </LinearLayout>
-                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginLeft="12dp" android:layout_weight="0.8" android:gravity="end" android:orientation="vertical">
-                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="卫星" android:textColor="@color/hero_text_muted" android:textSize="11sp" />
-                    <TextView android:id="@+id/hero_sats" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:singleLine="true" android:text="—" android:textColor="@color/hero_text" android:textSize="15sp" android:textStyle="bold" />
-                </LinearLayout>
-            </LinearLayout>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:background="@drawable/bg_hero_chip" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="12dp" android:paddingTop="3dp" android:paddingRight="3dp" android:paddingBottom="3dp">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:background="@drawable/bg_hero_chip" android:gravity="center_vertical" android:orientation="horizontal" android:paddingLeft="12dp" android:paddingTop="2dp" android:paddingRight="3dp" android:paddingBottom="2dp">
                 <TextView android:id="@+id/hero_pair" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:ellipsize="end" android:singleLine="true" android:text="等待开始后显示连接信息" android:textColor="@color/hero_text" android:textSize="@dimen/caption_text" />
-                <android.widget.Button android:id="@+id/btn_copy_pair" style="@style/GnssHeroBtnGhost" android:layout_width="wrap_content" android:layout_height="32dp" android:layout_marginLeft="8dp" android:minHeight="32dp" android:minWidth="0dp" android:paddingLeft="12dp" android:paddingRight="12dp" android:text="复制" android:textSize="12sp" />
+                <android.widget.Button android:id="@+id/btn_copy_pair" style="@style/GnssHeroBtnGhost" android:layout_width="wrap_content" android:layout_height="30dp" android:layout_marginLeft="8dp" android:minHeight="30dp" android:minWidth="0dp" android:paddingLeft="12dp" android:paddingRight="12dp" android:text="复制" android:textSize="12sp" />
             </LinearLayout>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:orientation="horizontal">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
                 <android.widget.Button android:id="@+id/start" style="@style/GnssHeroBtnPrimary" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_weight="1" android:text="@string/btn_send" />
                 <android.widget.Button android:id="@+id/stop" style="@style/GnssHeroBtnGhost" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_marginLeft="10dp" android:layout_weight="0.5" android:enabled="false" android:text="停止" android:visibility="gone" />
             </LinearLayout>
@@ -131,7 +129,6 @@
                     <TextView android:id="@+id/fix_count" style="@style/GnssTileValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="0" />
                 </LinearLayout>
             </LinearLayout>
-
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
                 <LinearLayout style="@style/GnssTile" android:layout_weight="1">
                     <TextView style="@style/GnssTileKey" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="卫星信号" />
@@ -146,9 +143,10 @@
             </LinearLayout>
         </LinearLayout>
         <android.widget.Button android:id="@+id/btn_open_sat" style="@style/GnssLinkBtn" android:text="查看信号与卫星详情  ›" />
-        <LinearLayout style="@style/GnssCard">
-            <LinearLayout style="@style/GnssSectionRow">
+        <LinearLayout style="@style/GnssCard" android:tag="card_lan">
+            <LinearLayout style="@style/GnssSectionRow" android:tag="card_lan_hdr">
                 <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="本机局域网地址" />
+                <TextView android:id="@+id/lan_arrow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="4dp" android:padding="4dp" android:text="▸" android:textColor="@color/text_secondary" android:textSize="14sp" />
                 <android.widget.Button android:id="@+id/btn_lan_refresh" style="@style/GnssStepBtn" android:layout_marginLeft="8dp" android:text="刷新" />
             </LinearLayout>
             <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="列出当前所有可用的局域网网卡地址；点一行即可复制。对方与哪张网卡同网段就填哪个地址。" />

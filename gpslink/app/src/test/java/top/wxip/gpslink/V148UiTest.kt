@@ -5,6 +5,7 @@ import android.content.Context
 import android.os.Process
 import android.view.View
 import android.widget.Button
+import android.widget.RadioButton
 import android.widget.TextView
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -19,6 +20,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import top.wxip.gpslink.core.LinkBus
+import top.wxip.gpslink.core.Prefs
+import top.wxip.gpslink.core.Protocol
 import top.wxip.gpslink.core.Role
 
 /** 1.4.8 交互与布局改动回归 */
@@ -107,5 +110,40 @@ class V148UiTest {
         shadowOf(activity.mainLooper).idle()
         assertTrue(activity.findViewById<View>(R.id.link_sig_sub) != null)
         assertTrue("参与定位瓦片应有副文本与左侧等高", activity.findViewById<View>(R.id.link_sats_sub) != null)
+    }
+    @Test
+    fun `默认接收注入频率为1Hz`() {
+        assertEquals("默认注入间隔应为 1 秒（1Hz）", 1000, Protocol.DEFAULT_INJECT_MS)
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        assertTrue("默认应选中 1 Hz", activity.findViewById<RadioButton>(R.id.inject_1000).isChecked)
+        assertFalse("默认不应选中 10 Hz", activity.findViewById<RadioButton>(R.id.inject_100).isChecked)
+        assertEquals(1000, Prefs.loadInject(activity))
+    }
+
+    @Test
+    fun `折叠卡片默认收起且点击标题展开`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        // 注入自检默认收起
+        val presetList = activity.findViewById<View>(R.id.preset_list)
+        assertEquals(View.GONE, presetList.visibility)
+        assertEquals("▸", activity.findViewById<TextView>(R.id.preset_arrow).text.toString())
+        val presetHdr = activity.findViewById<View>(R.id.preset_arrow).parent as View
+        presetHdr.performClick()
+        assertEquals(View.VISIBLE, presetList.visibility)
+        assertEquals("▾", activity.findViewById<TextView>(R.id.preset_arrow).text.toString())
+        presetHdr.performClick()
+        assertEquals(View.GONE, presetList.visibility)
+
+        // 本机局域网地址默认收起
+        val lanList = activity.findViewById<View>(R.id.lan_addr_list)
+        assertEquals(View.GONE, lanList.visibility)
+        val lanHdr = activity.findViewById<View>(R.id.lan_arrow).parent as View
+        lanHdr.performClick()
+        assertEquals(View.VISIBLE, lanList.visibility)
+        // Shizuku 状态与命令行命令默认收起
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.shizuku_state).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.adb_cmd).visibility)
     }
 }

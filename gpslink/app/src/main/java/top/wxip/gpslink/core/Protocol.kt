@@ -39,7 +39,7 @@ object Protocol {
     val INTERVAL_OPTIONS = intArrayOf(1000, 500, 200, 100)
 
     /** 默认注入间隔：10Hz。接收端在两次定位帧之间做外推，让蓝点连续移动 */
-    const val DEFAULT_INJECT_MS = 100
+    const val DEFAULT_INJECT_MS = 1000
 
     /** 可选注入档位（毫秒），对应 1 / 5 / 10 Hz */
     val INJECT_OPTIONS = intArrayOf(1000, 200, 100)
