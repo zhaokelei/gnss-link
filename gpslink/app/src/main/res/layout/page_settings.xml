@@ -1,722 +1,140 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:clipToPadding="false"
-    android:fillViewport="true"
-    android:paddingBottom="@dimen/dock_bottom"
-    android:scrollbars="none">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingLeft="@dimen/page_pad"
-        android:paddingTop="28dp"
-        android:paddingRight="@dimen/page_pad">
-
-        <TextView
-            style="@style/GnssPageTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="@string/page_settings_title" />
-
-        <TextView
-            style="@style/GnssPageSub"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="连接配对、定位注入、外观交互与数据诊断" />
-
-        <TextView
-            android:id="@+id/group_conn" style="@style/GnssGroupTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="自动重连与历史" />
-
-
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:fillViewport="true" android:paddingBottom="@dimen/dock_bottom" android:scrollbars="none">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingLeft="@dimen/page_pad" android:paddingTop="12dp" android:paddingRight="@dimen/page_pad">
+        <TextView android:id="@+id/group_conn" style="@style/GnssGroupTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="自动重连与历史" app:drawableStartCompat="@drawable/ic_c_refresh" android:drawablePadding="8dp" />
         <LinearLayout android:tag="group_conn" style="@style/GnssCard">
-
             <LinearLayout style="@style/GnssSectionRow">
-
-                <TextView
-                    style="@style/GnssCardTitle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="自动重连" />
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/auto_reconnect"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:minHeight="@dimen/touch_min"
-                    android:minWidth="@dimen/touch_min"
-                    android:thumb="@drawable/switch_thumb"
-                    android:track="@drawable/switch_track" />
+                <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="自动重连" app:drawableStartCompat="@drawable/ic_c_refresh" android:drawablePadding="8dp" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/auto_reconnect" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="@dimen/touch_min" android:minWidth="@dimen/touch_min" android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
             </LinearLayout>
-
-            <TextView
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="接收端启动时优先直连上一次握手的发送端，不必每次等广播发现。" />
-
-            <LinearLayout
-                style="@style/GnssSectionRow"
-                android:layout_marginTop="10dp">
-
-                <TextView
-                    android:id="@+id/last_sender"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="上次发送端：暂无记录"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="@dimen/caption_text" />
-
-                <android.widget.Button
-                    android:id="@+id/btn_clear_last_sender"
-                    style="@style/GnssStepBtn"
-                    android:layout_marginLeft="8dp"
-                    android:text="清除" />
+            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="接收端启动时优先直连上一次握手的发送端，不必每次等广播发现。" />
+            <LinearLayout style="@style/GnssSectionRow" android:layout_marginTop="10dp">
+                <TextView android:id="@+id/last_sender" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="上次发送端：暂无记录" android:textColor="@color/text_secondary" android:textSize="@dimen/caption_text" />
+                <android.widget.Button android:id="@+id/btn_clear_last_sender" style="@style/GnssStepBtn" android:layout_marginLeft="8dp" android:text="清除" />
             </LinearLayout>
-                <TextView
-                    android:id="@+id/recent_hosts"
-                    style="@style/GnssHint"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="历史设备：暂无（成功连接过的设备会记在这里）" />
+            <TextView android:id="@+id/recent_hosts" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="历史设备：暂无（成功连接过的设备会记在这里）" />
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/group_inject" style="@style/GnssGroupTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="定位与注入" />
-
+        <TextView android:id="@+id/group_inject" style="@style/GnssGroupTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="定位与注入" app:drawableStartCompat="@drawable/ic_c_pin" android:drawablePadding="8dp" />
         <LinearLayout android:tag="group_inject" style="@style/GnssCard">
-
-            <TextView
-                style="@style/GnssCardTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="定位频率" />
-
+            <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="定位频率" app:drawableStartCompat="@drawable/ic_c_clock" android:drawablePadding="8dp" />
             <TextView style="@style/GnssLabel" android:text="发送采样" />
-
-            <RadioGroup
-                android:id="@+id/sample"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/seg_height"
-                android:background="@drawable/bg_segment"
-                android:orientation="horizontal"
-                android:padding="4dp">
-
-                <RadioButton
-                    android:id="@+id/sample_1000"
-                    style="@style/GnssSeg"
-                    android:checked="true"
-                    android:text="1 Hz" />
-
-                <RadioButton
-                    android:id="@+id/sample_500"
-                    style="@style/GnssSeg"
-                    android:text="2 Hz" />
-
-                <RadioButton
-                    android:id="@+id/sample_200"
-                    style="@style/GnssSeg"
-                    android:text="5 Hz" />
-
-                <RadioButton
-                    android:id="@+id/sample_100"
-                    style="@style/GnssSeg"
-                    android:text="10 Hz" />
+            <RadioGroup android:id="@+id/sample" android:layout_width="match_parent" android:layout_height="@dimen/seg_height" android:background="@drawable/bg_segment" android:orientation="horizontal" android:padding="4dp">
+                <RadioButton android:id="@+id/sample_1000" style="@style/GnssSeg" android:checked="true" android:text="1 Hz" />
+                <RadioButton android:id="@+id/sample_500" style="@style/GnssSeg" android:text="2 Hz" />
+                <RadioButton android:id="@+id/sample_200" style="@style/GnssSeg" android:text="5 Hz" />
+                <RadioButton android:id="@+id/sample_100" style="@style/GnssSeg" android:text="10 Hz" />
             </RadioGroup>
-
-            <TextView
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="实际采样频率取决于发送设备的定位能力。" />
-
+            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="实际采样频率取决于发送设备的定位能力。" />
             <TextView style="@style/GnssLabel" android:text="接收注入" />
-
-            <RadioGroup
-                android:id="@+id/inject"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/seg_height"
-                android:background="@drawable/bg_segment"
-                android:orientation="horizontal"
-                android:padding="4dp">
-
-                <RadioButton
-                    android:id="@+id/inject_1000"
-                    style="@style/GnssSeg"
-                    android:checked="true"
-                    android:text="1 Hz" />
-
-                <RadioButton
-                    android:id="@+id/inject_200"
-                    style="@style/GnssSeg"
-                    android:text="5 Hz" />
-
-                <RadioButton
-                    android:id="@+id/inject_100"
-                    style="@style/GnssSeg"
-                                        android:text="10 Hz" />
+            <RadioGroup android:id="@+id/inject" android:layout_width="match_parent" android:layout_height="@dimen/seg_height" android:background="@drawable/bg_segment" android:orientation="horizontal" android:padding="4dp">
+                <RadioButton android:id="@+id/inject_1000" style="@style/GnssSeg" android:checked="true" android:text="1 Hz" />
+                <RadioButton android:id="@+id/inject_200" style="@style/GnssSeg" android:text="5 Hz" />
+                <RadioButton android:id="@+id/inject_100" style="@style/GnssSeg" android:text="10 Hz" />
             </RadioGroup>
         </LinearLayout>
-
         <LinearLayout android:tag="group_inject" style="@style/GnssCard">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    style="@style/GnssCardTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="注入档案" />
-
-                <TextView
-                    android:id="@+id/profile_scope_tag"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="8dp"
-                    android:background="@drawable/bg_tag"
-                    android:paddingLeft="8dp"
-                    android:paddingTop="2dp"
-                    android:paddingRight="8dp"
-                    android:paddingBottom="2dp"
-                    android:text="仅接收端生效"
-                    android:textColor="@color/brand"
-                    android:textSize="11sp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="注入档案" app:drawableStartCompat="@drawable/ic_c_layers" android:drawablePadding="8dp" />
+                <TextView android:id="@+id/profile_scope_tag" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="8dp" android:background="@drawable/bg_tag" android:paddingLeft="8dp" android:paddingTop="2dp" android:paddingRight="8dp" android:paddingBottom="2dp" android:text="仅接收端生效" android:textColor="@color/brand" android:textSize="11sp" />
             </LinearLayout>
-
-            <TextView
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="仅用于接收端：决定把收到的定位写入哪些系统定位源，换档案后地图仍不动时可以逐个试。发送端只负责采集并上报本机定位，不使用注入档案。" />
-
-            <LinearLayout
-                android:id="@+id/profile_list"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:orientation="vertical" />
-
-            <TextView
-                android:id="@+id/profile_state"
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="当前选择：智能适配（仅接收端生效，开始接收后应用）"
-                android:textColor="@color/brand" />
+            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="仅用于接收端：决定把收到的定位写入哪些系统定位源，换档案后地图仍不动时可以逐个试。发送端只负责采集并上报本机定位，不使用注入档案。" />
+            <LinearLayout android:id="@+id/profile_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:orientation="vertical" />
+            <TextView android:id="@+id/profile_state" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="当前选择：智能适配（仅接收端生效，开始接收后应用）" android:textColor="@color/brand" />
         </LinearLayout>
-
         <LinearLayout android:tag="group_inject" style="@style/GnssCard">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                style="@style/GnssCardTitle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:text="高级参数" />
-
-                <TextView
-                    android:id="@+id/advanced_scope_tag"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="8dp"
-                    android:background="@drawable/bg_tag"
-                    android:paddingLeft="8dp"
-                    android:paddingTop="2dp"
-                    android:paddingRight="8dp"
-                    android:paddingBottom="2dp"
-                    android:text="仅接收端生效"
-                    android:textColor="@color/brand"
-                    android:textSize="11sp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="高级参数" app:drawableStartCompat="@drawable/ic_c_sliders" android:drawablePadding="8dp" />
+                <TextView android:id="@+id/advanced_scope_tag" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="8dp" android:background="@drawable/bg_tag" android:paddingLeft="8dp" android:paddingTop="2dp" android:paddingRight="8dp" android:paddingBottom="2dp" android:text="仅接收端生效" android:textColor="@color/brand" android:textSize="11sp" />
             </LinearLayout>
-
             <LinearLayout style="@style/GnssSectionRow">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="有界预测"
-                        android:textColor="@color/text_primary"
-                        android:textSize="14sp" />
-
-                    <TextView
-                        style="@style/GnssHint"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="按速度/航向外推最多 1.5 秒并做残差平滑，打开地图更顺滑；关闭则只按收到的帧注入。" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="有界预测" android:textColor="@color/text_primary" android:textSize="14sp" />
+                    <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="按速度/航向外推最多 1.5 秒并做残差平滑，打开地图更顺滑；关闭则只按收到的帧注入。" />
                 </LinearLayout>
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/predict_toggle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="10dp"
-                    android:minHeight="@dimen/touch_min"
-                    android:minWidth="@dimen/touch_min"
-                    android:thumb="@drawable/switch_thumb"
-                    android:track="@drawable/switch_track" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/predict_toggle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="10dp" android:minHeight="@dimen/touch_min" android:minWidth="@dimen/touch_min" android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
             </LinearLayout>
-
             <LinearLayout style="@style/GnssSectionRow">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="断链桥接"
-                        android:textColor="@color/text_primary"
-                        android:textSize="14sp" />
-
-                    <TextView
-                        style="@style/GnssHint"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="定位帧中断 5 秒内保持最后位置并继续注入，避免蓝点突然停更或消失。" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="断链桥接" android:textColor="@color/text_primary" android:textSize="14sp" />
+                    <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="定位帧中断 5 秒内保持最后位置并继续注入，避免蓝点突然停更或消失。" />
                 </LinearLayout>
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/bridge_toggle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="10dp"
-                    android:minHeight="@dimen/touch_min"
-                    android:minWidth="@dimen/touch_min"
-                    android:thumb="@drawable/switch_thumb"
-                    android:track="@drawable/switch_track" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/bridge_toggle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="10dp" android:minHeight="@dimen/touch_min" android:minWidth="@dimen/touch_min" android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
             </LinearLayout>
-
-            <android.widget.Button
-                android:id="@+id/btn_restore_loc"
-                style="@style/GnssBtn"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/touch_min"
-                android:layout_marginTop="12dp"
-                android:text="清除注入残留并恢复本机定位" />
-
-            <TextView
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="预测/桥接开关在下次开始接收后生效；恢复本机定位前需先停止当前任务。" />
+            <android.widget.Button android:id="@+id/btn_restore_loc" style="@style/GnssBtn" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="12dp" android:text="清除注入残留并恢复本机定位" />
+            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="预测/桥接开关在下次开始接收后生效；恢复本机定位前需先停止当前任务。" />
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/group_look" style="@style/GnssGroupTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="外观与交互" />
-
+        <TextView android:id="@+id/group_look" style="@style/GnssGroupTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="外观与交互" app:drawableStartCompat="@drawable/ic_c_palette" android:drawablePadding="8dp" />
         <LinearLayout android:tag="group_look" style="@style/GnssCard">
-
-            <TextView
-                style="@style/GnssCardTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="界面" />
-
+            <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="界面" app:drawableStartCompat="@drawable/ic_c_palette" android:drawablePadding="8dp" />
             <TextView style="@style/GnssLabel" android:text="屏幕方向" />
-
-            <RadioGroup
-                android:id="@+id/orientation"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/seg_height"
-                android:background="@drawable/bg_segment"
-                android:orientation="horizontal"
-                android:padding="4dp">
-
-                <RadioButton
-                    android:id="@+id/orientation_auto"
-                    style="@style/GnssSeg"
-                    android:checked="true"
-                    android:text="跟随系统" />
-
-                <RadioButton
-                    android:id="@+id/orientation_landscape"
-                    style="@style/GnssSeg"
-                    android:text="横屏" />
-
-                <RadioButton
-                    android:id="@+id/orientation_portrait"
-                    style="@style/GnssSeg"
-                    android:text="竖屏" />
+            <RadioGroup android:id="@+id/orientation" android:layout_width="match_parent" android:layout_height="@dimen/seg_height" android:background="@drawable/bg_segment" android:orientation="horizontal" android:padding="4dp">
+                <RadioButton android:id="@+id/orientation_auto" style="@style/GnssSeg" android:checked="true" android:text="跟随系统" />
+                <RadioButton android:id="@+id/orientation_landscape" style="@style/GnssSeg" android:text="横屏" />
+                <RadioButton android:id="@+id/orientation_portrait" style="@style/GnssSeg" android:text="竖屏" />
             </RadioGroup>
-
-            <TextView
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="车机常把界面锁成固定方向，找不到合适的就手动指定。" />
-
+            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="车机常把界面锁成固定方向，找不到合适的就手动指定。" />
             <TextView style="@style/GnssLabel" android:text="主题" />
-
-            <RadioGroup
-                android:id="@+id/theme"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/seg_height"
-                android:background="@drawable/bg_segment"
-                android:orientation="horizontal"
-                android:padding="4dp">
-
-                <RadioButton
-                    android:id="@+id/theme_system"
-                    style="@style/GnssSeg"
-                    android:checked="true"
-                    android:text="跟随系统" />
-
-                <RadioButton
-                    android:id="@+id/theme_light"
-                    style="@style/GnssSeg"
-                    android:text="浅色瓷白" />
-
-                <RadioButton
-                    android:id="@+id/theme_dark"
-                    style="@style/GnssSeg"
-                    android:text="深色科技" />
+            <RadioGroup android:id="@+id/theme" android:layout_width="match_parent" android:layout_height="@dimen/seg_height" android:background="@drawable/bg_segment" android:orientation="horizontal" android:padding="4dp">
+                <RadioButton android:id="@+id/theme_system" style="@style/GnssSeg" android:checked="true" android:text="跟随系统" />
+                <RadioButton android:id="@+id/theme_light" style="@style/GnssSeg" android:text="浅色瓷白" />
+                <RadioButton android:id="@+id/theme_dark" style="@style/GnssSeg" android:text="深色科技" />
             </RadioGroup>
-
-            <TextView
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="浅色瓷白为柔和白底，深色科技为深蓝黑底；夜间行车建议固定深色科技。" />
+            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="浅色瓷白为柔和白底，深色科技为深蓝黑底；夜间行车建议固定深色科技。" />
         </LinearLayout>
-
         <LinearLayout android:tag="group_look" style="@style/GnssCard">
-
             <LinearLayout style="@style/GnssSectionRow">
-
-                <TextView
-                    style="@style/GnssCardTitle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="自动运行" />
-
-            <androidx.appcompat.widget.SwitchCompat
-                android:id="@+id/autostart"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="@dimen/touch_min"
-                android:minWidth="@dimen/touch_min"
-                android:thumb="@drawable/switch_thumb"
-                android:track="@drawable/switch_track" />
+                <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="自动运行" app:drawableStartCompat="@drawable/ic_c_power" android:drawablePadding="8dp" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/autostart" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="@dimen/touch_min" android:minWidth="@dimen/touch_min" android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
             </LinearLayout>
-
-            <TextView
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="按上次使用的角色与参数自动运行，适合车机等每次都会断电的设备。" />
-
-            <TextView
-                android:id="@+id/autostart_hint"
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:textColor="@color/brand" />
+            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="按上次使用的角色与参数自动运行，适合车机等每次都会断电的设备。" />
+            <TextView android:id="@+id/autostart_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/brand" />
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/group_data" style="@style/GnssGroupTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="数据记录" />
-
+        <TextView android:id="@+id/group_data" style="@style/GnssGroupTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="数据记录" app:drawableStartCompat="@drawable/ic_c_route" android:drawablePadding="8dp" />
         <LinearLayout android:tag="group_data" style="@style/GnssCard">
-
             <LinearLayout style="@style/GnssSectionRow">
-
-                <TextView
-                    style="@style/GnssCardTitle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="轨迹记录" />
-
-            <androidx.appcompat.widget.SwitchCompat
-                android:id="@+id/track_toggle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="@dimen/touch_min"
-                android:minWidth="@dimen/touch_min"
-                android:thumb="@drawable/switch_thumb"
-                android:track="@drawable/switch_track" />
+                <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="轨迹记录" app:drawableStartCompat="@drawable/ic_c_route" android:drawablePadding="8dp" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/track_toggle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="@dimen/touch_min" android:minWidth="@dimen/touch_min" android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
             </LinearLayout>
-
-            <TextView
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="按帧落盘到本地，回放时不需要发送端，可离线复现链路问题。" />
-
-            <android.widget.Button
-                android:id="@+id/btn_track_play"
-                style="@style/GnssBtn"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/touch_min"
-                android:layout_marginTop="12dp"
-                android:text="回放最新轨迹" />
-
-            <android.widget.Button
-                android:id="@+id/btn_track_delete"
-                style="@style/GnssBtnDanger"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/touch_min"
-                android:layout_marginTop="8dp"
-                android:text="删除全部轨迹" />
-
-            <TextView
-                android:id="@+id/track_list"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:background="@drawable/bg_field"
-                android:padding="12dp"
-                android:text="暂无轨迹"
-                android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
+            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="按帧落盘到本地，回放时不需要发送端，可离线复现链路问题。" />
+            <android.widget.Button android:id="@+id/btn_track_play" style="@style/GnssBtn" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="12dp" android:text="回放最新轨迹" />
+            <android.widget.Button android:id="@+id/btn_track_delete" style="@style/GnssBtnDanger" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="8dp" android:text="删除全部轨迹" />
+            <TextView android:id="@+id/track_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:background="@drawable/bg_field" android:padding="12dp" android:text="暂无轨迹" android:textColor="@color/text_secondary" android:textSize="12sp" />
         </LinearLayout>
-
         <LinearLayout android:tag="group_data" style="@style/GnssCard">
-
             <LinearLayout style="@style/GnssSectionRow">
-
-                <TextView
-                    style="@style/GnssCardTitle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="NMEA 输出" />
-
-            <androidx.appcompat.widget.SwitchCompat
-                android:id="@+id/nmea"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="@dimen/touch_min"
-                android:minWidth="@dimen/touch_min"
-                android:thumb="@drawable/switch_thumb"
-                android:track="@drawable/switch_track" />
+                <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="NMEA 输出" app:drawableStartCompat="@drawable/ic_c_signal" android:drawablePadding="8dp" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/nmea" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="@dimen/touch_min" android:minWidth="@dimen/touch_min" android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
             </LinearLayout>
-
-            <TextView
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="车机导航支持「外部 GPS / NMEA 输入」时，填本机地址与端口即可读取。" />
-
+            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="车机导航支持「外部 GPS / NMEA 输入」时，填本机地址与端口即可读取。" />
             <TextView style="@style/GnssLabel" android:text="监听端口" />
-
-            <EditText
-                android:id="@+id/nmea_port"
-                style="@style/GnssField"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/touch_min"
-                android:inputType="number"
-                android:text="10110" />
-
-            <TextView
-                android:id="@+id/nmea_address"
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="开始共享后显示连接地址" />
+            <EditText android:id="@+id/nmea_port" style="@style/GnssField" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:inputType="number" android:text="10110" />
+            <TextView android:id="@+id/nmea_address" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="开始共享后显示连接地址" />
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/group_diag" style="@style/GnssGroupTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="诊断与维护" />
-
+        <TextView android:id="@+id/group_diag" style="@style/GnssGroupTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="诊断与维护" app:drawableStartCompat="@drawable/ic_c_pulse" android:drawablePadding="8dp" />
         <LinearLayout android:tag="group_diag" style="@style/GnssCard">
-
-            <TextView
-                style="@style/GnssCardTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="环境体检与诊断" />
-
-            <TextView
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="检查权限、模拟位置、定位源、传感器与厂商限制，并做一次动态写入自检；报告可复制或分享给开发者排查。" />
-
-            <LinearLayout
-                style="@style/GnssSectionRow"
-                android:layout_marginTop="10dp">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                        <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="详细诊断日志（限时 15 分钟）"
-                        android:textColor="@color/text_primary"
-                        android:textSize="14sp" />
-
-                        <TextView
-                        android:id="@+id/diag_log_hint"
-                        style="@style/GnssHint"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="开启后逐秒记录帧率/丢包/桥接/回执等细节，到时自动关闭。" />
+            <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="环境体检与诊断" app:drawableStartCompat="@drawable/ic_c_pulse" android:drawablePadding="8dp" />
+            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="检查权限、模拟位置、定位源、传感器与厂商限制，并做一次动态写入自检；报告可复制或分享给开发者排查。" />
+            <LinearLayout style="@style/GnssSectionRow" android:layout_marginTop="10dp">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="详细诊断日志（限时 15 分钟）" android:textColor="@color/text_primary" android:textSize="14sp" />
+                    <TextView android:id="@+id/diag_log_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="开启后逐秒记录帧率/丢包/桥接/回执等细节，到时自动关闭。" />
                 </LinearLayout>
-
-                <androidx.appcompat.widget.SwitchCompat
-                    android:id="@+id/diag_log_toggle"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="10dp"
-                    android:minHeight="@dimen/touch_min"
-                    android:minWidth="@dimen/touch_min"
-                    android:thumb="@drawable/switch_thumb"
-                    android:track="@drawable/switch_track" />
+                <androidx.appcompat.widget.SwitchCompat android:id="@+id/diag_log_toggle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="10dp" android:minHeight="@dimen/touch_min" android:minWidth="@dimen/touch_min" android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
             </LinearLayout>
-
-            <TextView
-                android:id="@+id/diag_summary"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="尚未体检"
-                android:textColor="@color/text_primary"
-                android:textSize="14sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/diag_detail"
-                style="@style/GnssDiagDetail"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text=""
-                android:visibility="gone" />
-
-            <android.widget.Button
-                android:id="@+id/btn_diag_run"
-                style="@style/GnssBtnPrimary"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/touch_min"
-                android:layout_marginTop="12dp"
-                android:text="开始环境体检" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:orientation="horizontal">
-
-                <android.widget.Button
-                    android:id="@+id/btn_diag_copy"
-                    style="@style/GnssBtn"
-                    android:layout_width="0dp"
-                    android:layout_height="@dimen/touch_min"
-                    android:layout_weight="1"
-                    android:enabled="false"
-                    android:text="复制报告" />
-
-                <android.widget.Button
-                    android:id="@+id/btn_diag_share"
-                    style="@style/GnssBtn"
-                    android:layout_width="0dp"
-                    android:layout_height="@dimen/touch_min"
-                    android:layout_marginLeft="8dp"
-                    android:layout_weight="1"
-                    android:enabled="false"
-                    android:text="导出并分享" />
+            <TextView android:id="@+id/diag_summary" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="尚未体检" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
+            <TextView android:id="@+id/diag_detail" style="@style/GnssDiagDetail" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="" android:visibility="gone" />
+            <android.widget.Button android:id="@+id/btn_diag_run" style="@style/GnssBtnPrimary" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="12dp" android:text="开始环境体检" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
+                <android.widget.Button android:id="@+id/btn_diag_copy" style="@style/GnssBtn" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_weight="1" android:enabled="false" android:text="复制报告" />
+                <android.widget.Button android:id="@+id/btn_diag_share" style="@style/GnssBtn" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_marginLeft="8dp" android:layout_weight="1" android:enabled="false" android:text="导出并分享" />
             </LinearLayout>
-
-            <TextView
-                style="@style/GnssCardTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:text="本机导航能力深度检测" />
-
-            <TextView
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="动态移动 + 4 种注入策略对照实测（约 1 分钟）；检测期间会临时写入测试位置，请先停止共享或接收。" />
-
-            <android.widget.Button
-                android:id="@+id/btn_deep_test"
-                style="@style/GnssBtn"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/touch_min"
-                android:layout_marginTop="8dp"
-                android:text="打开深度检测" />
-
-            <TextView
-                style="@style/GnssCardTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="18dp"
-                android:text="本机自测" />
-
-            <TextView
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
-                android:text="同一台手机自己发自己收，用来单机验证整条链路；端口与房间码跟随「连接设置」，需先授予模拟位置授权并停止其它任务。" />
-
-            <android.widget.Button
-                android:id="@+id/local_loop"
-                style="@style/GnssBtn"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/touch_min"
-                android:layout_marginTop="8dp"
-                android:text="本机自测" />
-
-            <TextView
-                android:id="@+id/local_loop_hint"
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="默认发送到 127.0.0.1，端口跟随「连接设置」。" />
+            <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="本机导航能力深度检测" app:drawableStartCompat="@drawable/ic_c_bolt" android:drawablePadding="8dp" />
+            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="动态移动 + 4 种注入策略对照实测（约 1 分钟）；检测期间会临时写入测试位置，请先停止共享或接收。" />
+            <android.widget.Button android:id="@+id/btn_deep_test" style="@style/GnssBtn" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="8dp" android:text="打开深度检测" />
+            <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp" android:text="本机自测" app:drawableStartCompat="@drawable/ic_c_route" android:drawablePadding="8dp" />
+            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="同一台手机自己发自己收，用来单机验证整条链路；端口与房间码跟随「连接设置」，需先授予模拟位置授权并停止其它任务。" />
+            <android.widget.Button android:id="@+id/local_loop" style="@style/GnssBtn" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="8dp" android:text="本机自测" />
+            <TextView android:id="@+id/local_loop_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="默认发送到 127.0.0.1，端口跟随「连接设置」。" />
         </LinearLayout>
-
     </LinearLayout>
 </ScrollView>

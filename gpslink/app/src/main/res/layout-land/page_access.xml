@@ -1,14 +1,13 @@
-<?xml version='1.0' encoding='utf-8'?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:paddingLeft="@dimen/page_pad" android:paddingTop="16dp" android:paddingRight="@dimen/page_pad">
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:paddingLeft="@dimen/page_pad" android:paddingTop="12dp" android:paddingRight="@dimen/page_pad">
     <ScrollView android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:clipToPadding="false" android:scrollbars="none">
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
-            <TextView style="@style/GnssPageTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="设备授权" />
-            <TextView style="@style/GnssPageSub" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="模拟位置、后台保活，以及开不了开发者选项时的命令行方案" />
             <LinearLayout style="@style/GnssCard">
                 <LinearLayout style="@style/GnssSectionRow">
-                    <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="授权状态" />
+                    <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="设备授权" app:drawableStartCompat="@drawable/ic_c_shield" android:drawablePadding="8dp" />
                     <TextView android:id="@+id/auth_tier" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_tag_idle" android:paddingLeft="10dp" android:paddingTop="4dp" android:paddingRight="10dp" android:paddingBottom="4dp" android:text="检测中" android:textColor="@color/text_secondary" android:textSize="@dimen/caption_text" />
                 </LinearLayout>
+                <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="模拟位置、后台保活，以及开不了开发者选项时的命令行方案" />
                 <LinearLayout style="@style/GnssKvRow">
                     <TextView style="@style/GnssKvKey" android:text="系统版本" />
                     <TextView android:id="@+id/auth_android" style="@style/GnssKvValue" android:text="检测中" />
@@ -41,7 +40,7 @@
             </LinearLayout>
             <LinearLayout style="@style/GnssCard" android:tag="card_preset">
                 <LinearLayout android:tag="card_preset_hdr" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-                    <TextView style="@style/GnssCardTitle" android:text="注入自检" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+                    <TextView style="@style/GnssCardTitle" android:text="注入自检" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" app:drawableStartCompat="@drawable/ic_c_pin" android:drawablePadding="8dp" />
                     <TextView android:id="@+id/preset_arrow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:padding="4dp" android:text="▸" android:textColor="@color/text_secondary" android:textSize="14sp" />
                 </LinearLayout>
                 <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="点一个地点即开始持续注入，按钮变为「注入中」；此时的接收会暂停，发送端数据不参与注入。再点一次取消注入，恢复接收共享端坐标。" />
@@ -51,7 +50,7 @@
             </LinearLayout>
             <LinearLayout style="@style/GnssCard">
                 <LinearLayout style="@style/GnssSectionRow">
-                    <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="后台保活" />
+                    <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="后台保活" app:drawableStartCompat="@drawable/ic_c_battery" android:drawablePadding="8dp" />
                     <TextView android:id="@+id/keepalive_state" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_tag_idle" android:paddingLeft="10dp" android:paddingTop="4dp" android:paddingRight="10dp" android:paddingBottom="4dp" android:text="未开启" android:textColor="@color/text_secondary" android:textSize="@dimen/caption_text" />
                 </LinearLayout>
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:gravity="center_vertical" android:orientation="horizontal">
@@ -65,7 +64,7 @@
             </LinearLayout>
             <LinearLayout style="@style/GnssCard" android:tag="card_shizuku">
                 <LinearLayout style="@style/GnssSectionRow" android:tag="card_shizuku_hdr">
-                    <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Shizuku 增强（可选 · 专治后台冻结）" />
+                    <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Shizuku 增强（可选 · 专治后台冻结）" app:drawableStartCompat="@drawable/ic_c_bolt" android:drawablePadding="8dp" />
                     <TextView android:id="@+id/shizuku_tag" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_tag_idle" android:paddingLeft="10dp" android:paddingTop="4dp" android:paddingRight="10dp" android:paddingBottom="4dp" android:text="未检测" android:textColor="@color/text_secondary" android:textSize="@dimen/caption_text" />
                     <TextView android:id="@+id/shizuku_arrow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6dp" android:padding="4dp" android:text="▸" android:textColor="@color/text_secondary" android:textSize="14sp" />
                 </LinearLayout>
@@ -112,7 +111,7 @@
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical">
             <LinearLayout style="@style/GnssCard" android:tag="card_adb">
                 <LinearLayout style="@style/GnssSectionRow" android:tag="card_adb_hdr">
-                    <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="命令行授权" />
+                    <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="命令行授权" app:drawableStartCompat="@drawable/ic_c_terminal" android:drawablePadding="8dp" />
                     <TextView android:id="@+id/adb_arrow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="4dp" android:padding="4dp" android:text="▸" android:textColor="@color/text_secondary" android:textSize="14sp" />
                     <android.widget.Button android:id="@+id/btn_copy_adb" style="@style/GnssBtn" android:layout_width="wrap_content" android:layout_height="40dp" android:minHeight="40dp" android:text="复制命令" android:textSize="13sp" />
                 </LinearLayout>

@@ -1,71 +1,71 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 品牌蓝 -->
-    <color name="brand">#3B6EF6</color>
-    <color name="brand_dark">#2154D8</color>
-    <color name="brand_light">#6A95FF</color>
-    <color name="brand_container">#E4ECFF</color>
+    <!-- 品牌紫（与紫色定位针图标统一，对齐交互原型的紫色品牌） -->
+    <color name="brand">#6D3EEF</color>
+    <color name="brand_dark">#5226C9</color>
+    <color name="brand_light">#9B6BFF</color>
+    <color name="brand_container">#EFE9FF</color>
 
-    <!-- 页面背景与卡片 -->
-    <color name="bg_top">#EDF1F8</color>
-    <color name="bg_mid">#F3F6FB</color>
-    <color name="bg_bottom">#F9FAFD</color>
-    <color name="surface">#F1F5FB</color>
+    <!-- 页面背景与卡片（瓷白偏紫） -->
+    <color name="bg_top">#F1F0FA</color>
+    <color name="bg_mid">#F5F4FD</color>
+    <color name="bg_bottom">#FAF9FF</color>
+    <color name="surface">#F1F0FA</color>
     <color name="card">#FFFFFF</color>
-    <color name="stroke">#E8EEF9</color>
-    <color name="divider">#EEF2F8</color>
+    <color name="stroke">#E7E3F6</color>
+    <color name="divider">#EFECF9</color>
 
     <!-- 文字 -->
-    <color name="text_primary">#18223A</color>
-    <color name="text_secondary">#556176</color>
-    <color name="text_tertiary">#626E84</color>
+    <color name="text_primary">#1C1B2E</color>
+    <color name="text_secondary">#595576</color>
+    <color name="text_tertiary">#66628A</color>
     <color name="text_on_brand">#FFFFFF</color>
 
     <!-- 状态色 -->
-    <color name="ok">#18B67A</color>
-    <color name="warn">#F5A524</color>
-    <color name="error">#F0563E</color>
+    <color name="ok">#16A272</color>
+    <color name="warn">#C77E10</color>
+    <color name="error">#D93A3F</color>
 
     <!-- 状态徽章底色：浅底深字，在小屏和强光下车机上比纯色块更易读 -->
-    <color name="ok_bg">#E3F8EF</color>
-    <color name="warn_bg">#FFF4E0</color>
-    <color name="error_bg">#FFECEA</color>
-    <color name="idle_bg">#EEF1F6</color>
+    <color name="ok_bg">#E3F7F0</color>
+    <color name="warn_bg">#FDF3E2</color>
+    <color name="error_bg">#FDECEC</color>
+    <color name="idle_bg">#F0EEF7</color>
 
-    <!-- 运行中按钮：绿色实心，与「未开始」的蓝色主按钮明确区分 -->
+    <!-- 运行中按钮：绿色实心，与「未开始」的紫色主按钮明确区分 -->
     <color name="running">#12A06B</color>
     <color name="running_pressed">#0E8759</color>
 
-    <!-- 主状态卡（浅色主题下也是深墨蓝，形成"黑色名片"的身份感） -->
-    <color name="hero_start">#0E1A33</color>
-    <color name="hero_mid">#16294E</color>
-    <color name="hero_end">#2A4C96</color>
+    <!-- 主状态卡：深紫渐变，浅色主题下也是「深色名片」 -->
+    <color name="hero_start">#1A0B3D</color>
+    <color name="hero_mid">#2A1662</color>
+    <color name="hero_end">#6A3BE8</color>
     <color name="hero_text">#FFFFFF</color>
-    <color name="hero_text_muted">#B9C8E8</color>
-    <color name="hero_text_dark">#12203C</color>
+    <color name="hero_text_muted">#C6B8F2</color>
+    <color name="hero_text_dark">#1B103A</color>
 
     <!-- 信息瓦片底色 -->
-    <color name="tile_bg">#F4F7FE</color>
+    <color name="tile_bg">#F5F3FD</color>
 
     <!-- 功能色 -->
-    <color name="pill_bg">#EEF1F6</color>
-    <color name="field_bg">#F5F7FB</color>
-    <color name="log_bg">#F5F7FB</color>
-    <color name="log_text">#4A5568</color>
-    <color name="sky_circle">#E4EAF4</color>
-    <color name="sky_cross">#DDE5F1</color>
-    <color name="sky_label">#5C6878</color>
+    <color name="pill_bg">#F0EEF7</color>
+    <color name="field_bg">#F6F4FD</color>
+    <color name="log_bg">#F6F4FD</color>
+    <color name="log_text">#49465F</color>
+    <color name="sky_circle">#E9E5F7</color>
+    <color name="sky_cross">#E2DDF4</color>
+    <color name="sky_label">#5C5878</color>
 
     <!-- 卫星星座配色 -->
     <color name="sat_gps">#3B82F6</color>
-    <color name="sat_bds">#F0563E</color>
-    <color name="sat_glo">#8B5CF6</color>
-    <color name="sat_gal">#18B67A</color>
-    <color name="sat_qzss">#F5A524</color>
-    <color name="sat_unknown">#94A3B8</color>
-    <!-- 次级按钮：白卡上也要一眼看出是按钮（浅蓝底 + 明确描边） -->
-    <color name="btn_bg">#EDF3FD</color>
-    <color name="btn_bg_pressed">#DAE7FB</color>
-    <color name="btn_stroke">#C3D5F3</color>
-    <color name="step_stroke">#B7CCF7</color>
+    <color name="sat_bds">#D93A3F</color>
+    <color name="sat_glo">#A855F7</color>
+    <color name="sat_gal">#16A272</color>
+    <color name="sat_qzss">#D08A12</color>
+    <color name="sat_unknown">#908CA6</color>
+    <!-- 次级按钮：白卡上也要一眼看出是按钮（浅紫底 + 明确描边） -->
+    <color name="btn_bg">#F0EBFE</color>
+    <color name="btn_bg_pressed">#E0D5FD</color>
+    <color name="btn_stroke">#C9B8F9</color>
+    <color name="step_stroke">#B9A6F5</color>
 </resources>

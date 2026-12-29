@@ -1,10 +1,10 @@
-<?xml version='1.0' encoding='utf-8'?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:fillViewport="true" android:paddingBottom="@dimen/dock_bottom" android:scrollbars="none">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingLeft="@dimen/page_pad" android:paddingTop="24dp" android:paddingRight="@dimen/page_pad">
-        <TextView style="@style/GnssPageTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/page_sat_title" />
-        <TextView android:id="@+id/sat_sub" style="@style/GnssPageSub" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/page_sat_subtitle" />
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:fillViewport="true" android:paddingBottom="@dimen/dock_bottom" android:scrollbars="none">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingLeft="@dimen/page_pad" android:paddingTop="12dp" android:paddingRight="@dimen/page_pad">
         <!-- 坐标主卡 -->
         <LinearLayout style="@style/GnssCard">
+            <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="信号与卫星详情" app:drawableStartCompat="@drawable/ic_c_pin" android:drawablePadding="8dp" />
+            <TextView android:id="@+id/sat_sub" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/page_sat_subtitle" android:layout_marginTop="2dp" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
                 <TextView android:id="@+id/sat_state" android:layout_width="wrap_content" android:layout_height="wrap_content" android:background="@drawable/bg_tag_idle" android:paddingLeft="10dp" android:paddingTop="4dp" android:paddingRight="10dp" android:paddingBottom="4dp" android:text="未运行" android:textColor="@color/text_secondary" android:textSize="@dimen/caption_text" />
                 <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
@@ -27,7 +27,7 @@
         </LinearLayout>
         <!-- 航行仪表 -->
         <LinearLayout style="@style/GnssCard">
-            <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="航行仪表" />
+            <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="航行仪表" app:drawableStartCompat="@drawable/ic_c_gauge" android:drawablePadding="8dp" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal">
                 <top.wxip.gpslink.ui.SpeedGaugeView android:id="@+id/speed_gauge" android:layout_width="0dp" android:layout_height="150dp" android:layout_weight="1" android:background="@drawable/bg_tile" />
                 <top.wxip.gpslink.ui.CompassView android:id="@+id/compass" android:layout_width="0dp" android:layout_height="150dp" android:layout_marginLeft="10dp" android:layout_weight="1" android:background="@drawable/bg_tile" />
@@ -64,7 +64,7 @@
         <!-- 信号链路状态 -->
         <LinearLayout style="@style/GnssCard" android:tag="card_sat_link">
             <LinearLayout android:tag="card_sat_link_hdr" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-                <TextView style="@style/GnssCardTitle" android:text="信号链路状态" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+                <TextView style="@style/GnssCardTitle" android:text="信号链路状态" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" app:drawableStartCompat="@drawable/ic_c_link" android:drawablePadding="8dp" />
                 <TextView android:id="@+id/sat_link_arrow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:padding="4dp" android:text="▸" android:textColor="@color/text_secondary" android:textSize="14sp" />
             </LinearLayout>
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
@@ -86,7 +86,7 @@
         <!-- 卫星星图与星座统计 -->
         <LinearLayout style="@style/GnssCard">
             <LinearLayout style="@style/GnssSectionRow">
-                <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="卫星星图" />
+                <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="卫星星图" app:drawableStartCompat="@drawable/ic_c_star" android:drawablePadding="8dp" />
             </LinearLayout>
             <top.wxip.gpslink.ui.SatelliteSkyView android:id="@+id/sky" android:layout_width="match_parent" android:layout_height="@dimen/sky_height" />
             <TextView android:id="@+id/sat_constellations" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:lineSpacingExtra="3dp" android:text="暂无卫星数据" android:textColor="@color/text_secondary" android:textSize="@dimen/caption_text" />
@@ -94,7 +94,7 @@
         </LinearLayout>
         <!-- 信号明细 -->
         <LinearLayout style="@style/GnssCard">
-            <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="信号" />
+            <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="信号" app:drawableStartCompat="@drawable/ic_c_signal" android:drawablePadding="8dp" />
             <LinearLayout style="@style/GnssKvRow">
                 <TextView style="@style/GnssKvKey" android:text="可见卫星" />
                 <TextView android:id="@+id/sat_visible" style="@style/GnssKvValue" android:text="0" />
@@ -116,7 +116,7 @@
         </LinearLayout>
         <LinearLayout style="@style/GnssCard" android:tag="card_probe">
             <LinearLayout android:tag="card_probe_hdr" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-                <TextView style="@style/GnssCardTitle" android:text="采样能力" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" />
+                <TextView style="@style/GnssCardTitle" android:text="采样能力" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" app:drawableStartCompat="@drawable/ic_c_clock" android:drawablePadding="8dp" />
                 <TextView android:id="@+id/probe_arrow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:padding="4dp" android:text="▸" android:textColor="@color/text_secondary" android:textSize="14sp" />
             </LinearLayout>
             <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="保持室外或窗边，检测约需 12 秒。用来确认本机 GPS 实际能跑多快。" />

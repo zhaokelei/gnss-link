@@ -1,62 +1,62 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 深色科技主题：深蓝黑底 + 深蓝卡片 + 电光蓝主色（对齐主流车机/导航 App 的暗色科技风） -->
+<!-- 深色科技主题：深紫黑底 + 深紫卡片 + 亮紫主色 -->
 <resources>
-    <color name="brand">#4C8DFF</color>
-    <color name="brand_dark">#A9C6FF</color>
-    <color name="brand_light">#2F6FEB</color>
-    <color name="brand_container">#1A2F55</color>
+    <color name="brand">#A87BFF</color>
+    <color name="brand_dark">#C9B3FF</color>
+    <color name="brand_light">#7C4DF0</color>
+    <color name="brand_container">#2A2148</color>
 
-    <color name="bg_top">#070C16</color>
-    <color name="bg_mid">#0A1120</color>
-    <color name="bg_bottom">#0D1526</color>
-    <color name="surface">#070C16</color>
-    <color name="card">#111A2B</color>
-    <color name="stroke">#1F2D45</color>
-    <color name="divider">#1A2639</color>
+    <color name="bg_top">#0C0B16</color>
+    <color name="bg_mid">#11101E</color>
+    <color name="bg_bottom">#151326</color>
+    <color name="surface">#0C0B16</color>
+    <color name="card">#1C1B2B</color>
+    <color name="stroke">#302D46</color>
+    <color name="divider">#27243C</color>
 
-    <color name="text_primary">#E8EEF9</color>
-    <color name="text_secondary">#8FA0B8</color>
-    <color name="text_tertiary">#7A8AA3</color>
-    <color name="text_on_brand">#06101F</color>
+    <color name="text_primary">#F3F1FF</color>
+    <color name="text_secondary">#A6A2C2</color>
+    <color name="text_tertiary">#8D89AD</color>
+    <color name="text_on_brand">#120A26</color>
 
     <color name="ok">#2ED47A</color>
-    <color name="warn">#F5A524</color>
-    <color name="error">#FF6B6B</color>
+    <color name="warn">#F2B33D</color>
+    <color name="error">#FF6B7A</color>
 
     <!-- 深色下徽章底色压暗，避免大面积亮色块在夜间刺眼 -->
-    <color name="ok_bg">#123326</color>
+    <color name="ok_bg">#123328</color>
     <color name="warn_bg">#3A2C14</color>
-    <color name="error_bg">#3B1E1C</color>
-    <color name="idle_bg">#1B2639</color>
+    <color name="error_bg">#3B1E24</color>
+    <color name="idle_bg">#232137</color>
 
     <color name="running">#1DB97F</color>
     <color name="running_pressed">#179664</color>
 
-    <color name="hero_start">#060C18</color>
-    <color name="hero_mid">#0C1B38</color>
-    <color name="hero_end">#1D3E86</color>
+    <color name="hero_start">#0B0719</color>
+    <color name="hero_mid">#1C1040</color>
+    <color name="hero_end">#5B34C9</color>
     <color name="hero_text">#FFFFFF</color>
-    <color name="hero_text_muted">#9FB6DC</color>
-    <color name="hero_text_dark">#0E1B33</color>
+    <color name="hero_text_muted">#B9A9E8</color>
+    <color name="hero_text_dark">#120A26</color>
 
-    <color name="tile_bg">#162133</color>
+    <color name="tile_bg">#232137</color>
 
-    <color name="pill_bg">#1B2639</color>
-    <color name="field_bg">#162133</color>
-    <color name="log_bg">#0A111D</color>
-    <color name="log_text">#9FB0C9</color>
-    <color name="sky_circle">#24324A</color>
-    <color name="sky_cross">#26354E</color>
-    <color name="sky_label">#8FA0B8</color>
+    <color name="pill_bg">#232137</color>
+    <color name="field_bg">#232137</color>
+    <color name="log_bg">#120F1D</color>
+    <color name="log_text">#A9A3C7</color>
+    <color name="sky_circle">#2A2742</color>
+    <color name="sky_cross">#332F50</color>
+    <color name="sky_label">#9A94B8</color>
 
     <color name="sat_gps">#4C8DFF</color>
-    <color name="sat_bds">#FF6B6B</color>
+    <color name="sat_bds">#FF6B7A</color>
     <color name="sat_glo">#A78BFA</color>
     <color name="sat_gal">#34D399</color>
     <color name="sat_qzss">#FBBF24</color>
     <color name="sat_unknown">#94A3B8</color>
-    <color name="btn_bg">#1C2A42</color>
-    <color name="btn_bg_pressed">#24365A</color>
-    <color name="btn_stroke">#34496D</color>
-    <color name="step_stroke">#2E4670</color>
+    <color name="btn_bg">#26203F</color>
+    <color name="btn_bg_pressed">#322A52</color>
+    <color name="btn_stroke">#40356A</color>
+    <color name="step_stroke">#3D3268</color>
 </resources>

@@ -54,15 +54,15 @@ object OverlayHud {
     private const val DASH = "—"
 
     // 配色全部走 Color 常量，不引资源（getColor 要 API 23，这里 minSdk 19）
-    private val CARD_BG = Color.argb(232, 13, 21, 35)
+    private val CARD_BG = Color.argb(232, 24, 14, 44)
     private val STROKE = Color.argb(31, 255, 255, 255)
     private val DIVIDER = Color.argb(24, 255, 255, 255)
-    private val TXT_SECONDARY = Color.parseColor("#A9B7CC")
-    private val TXT_HINT = Color.argb(150, 169, 183, 204)
+    private val TXT_SECONDARY = Color.parseColor("#BCB4D8")
+    private val TXT_HINT = Color.argb(150, 188, 180, 216)
     private val DOT_ONLINE = Color.parseColor("#2ED47A")
     private val DOT_WARN = Color.parseColor("#F5A524")
     private val DOT_STOP = Color.parseColor("#8A94A8")
-    private val DOT_INJECT = Color.parseColor("#5B9BFF")
+    private val DOT_INJECT = Color.parseColor("#A87BFF")
 
     private var manager: WindowManager? = null
     private var params: WindowManager.LayoutParams? = null
@@ -455,7 +455,7 @@ object OverlayHud {
         panel.addView(hintView(ctx), LinearLayout.LayoutParams(MATCH, WRAP).apply { topMargin = dp(ctx, 6f) })
 
         // 底部操作按钮：和竞品一样给出「打开应用」「收起」两个明确按钮，不用记点哪里
-        val openBtn = actionButton(ctx, "打开应用", Color.parseColor("#5B9BFF"))
+        val openBtn = actionButton(ctx, "打开应用", Color.parseColor("#A87BFF"))
         val collapseBtn = actionButton(ctx, "收起", Color.WHITE)
         val actionRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL

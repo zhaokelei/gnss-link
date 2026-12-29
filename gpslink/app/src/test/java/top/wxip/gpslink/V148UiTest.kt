@@ -184,4 +184,37 @@ class V148UiTest {
         val verify = activity.findViewById<TextView>(R.id.verify_line).text.toString()
         assertTrue("应显示系统回读校验，实际：$verify", verify.contains("mock") && verify.contains("偏差 0.4 m") && verify.contains("network"))
     }
+    @Test
+    fun `卡片标题带品牌色图标且页面标题已内置到首卡`() {
+        val activity = launch()
+        shadowOf(activity.mainLooper).idle()
+        // 遍历找到「开始前检查」标题，应带左侧矢量图标（setupCardIcons 已着色并设置 compound drawable）
+        var titleWithIcon: TextView? = null
+        fun walk(v: View) {
+            if (v is TextView && v.text.toString() == "开始前检查") titleWithIcon = v
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(activity.window.decorView)
+        val tv = titleWithIcon
+        assertTrue("应找到开始前检查标题", tv != null)
+        assertTrue("卡片标题应带图标", tv!!.compoundDrawablesRelative[0] != null)
+
+        // 卫星页：标题与小字副标题 sat_sub 位于同一张首卡内
+        var satTitle: TextView? = null
+        fun walk2(v: View) {
+            if (v is TextView && v.text.toString() == "信号与卫星详情") satTitle = v
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk2(v.getChildAt(i))
+        }
+        walk2(activity.window.decorView)
+        assertTrue("卫星页标题应内置到坐标首卡", satTitle != null)
+        assertEquals(satTitle!!.parent, activity.findViewById<View>(R.id.sat_sub).parent)
+        // 首页不应再有独立的大标题「定位共享」节点（改为 hero 卡 overline）
+        var pageTitleCount = 0
+        fun walk3(v: View) {
+            if (v is TextView && v.text.toString() == "定位共享") pageTitleCount++
+            if (v is android.view.ViewGroup) for (i in 0 until v.childCount) walk3(v.getChildAt(i))
+        }
+        walk3(activity.window.decorView)
+        assertEquals("首页独立大标题应已移除", 0, pageTitleCount)
+    }
 }

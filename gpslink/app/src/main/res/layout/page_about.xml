@@ -1,226 +1,50 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:layout_width="match_parent"
-    android:layout_height="match_parent"
-    android:clipToPadding="false"
-    android:fillViewport="true"
-    android:paddingBottom="@dimen/dock_bottom"
-    android:scrollbars="none">
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingLeft="@dimen/page_pad"
-        android:paddingTop="28dp"
-        android:paddingRight="@dimen/page_pad">
-
-        <TextView
-            style="@style/GnssPageTitle"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="关于" />
-
-        <TextView
-            style="@style/GnssPageSub"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:text="版本信息与项目链接" />
-
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto" android:layout_width="match_parent" android:layout_height="match_parent" android:clipToPadding="false" android:fillViewport="true" android:paddingBottom="@dimen/dock_bottom" android:scrollbars="none">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingLeft="@dimen/page_pad" android:paddingTop="12dp" android:paddingRight="@dimen/page_pad">
         <LinearLayout style="@style/GnssCard">
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
                 <!-- 与官网/桌面启动图标一致：官网 icon-192 样式 -->
-                <ImageView
-                    android:id="@+id/about_logo"
-                    android:layout_width="48dp"
-                    android:layout_height="48dp"
-                    android:contentDescription="@string/app_name"
-                    android:scaleType="fitCenter"
-                    app:srcCompat="@drawable/ic_app_logo" />
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="14dp"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/app_name"
-                        android:textColor="@color/text_primary"
-                        android:textSize="17sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:text="@string/subtitle"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="12sp" />
+                <ImageView android:id="@+id/about_logo" android:layout_width="48dp" android:layout_height="48dp" android:contentDescription="@string/app_name" android:scaleType="fitCenter" app:srcCompat="@drawable/ic_app_logo" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_marginLeft="14dp" android:layout_weight="1" android:orientation="vertical">
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/app_name" android:textColor="@color/text_primary" android:textSize="17sp" android:textStyle="bold" />
+                    <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="@string/subtitle" android:textColor="@color/text_secondary" android:textSize="12sp" />
                 </LinearLayout>
             </LinearLayout>
-
             <LinearLayout style="@style/GnssKvRow">
                 <TextView style="@style/GnssKvKey" android:text="版本" />
                 <TextView android:id="@+id/about_version" style="@style/GnssKvValue" android:text="—" />
             </LinearLayout>
-
             <LinearLayout style="@style/GnssKvRow">
                 <TextView style="@style/GnssKvKey" android:text="界面引擎" />
                 <TextView android:id="@+id/about_engine" style="@style/GnssKvValue" android:text="原生界面" />
             </LinearLayout>
         </LinearLayout>
-
         <LinearLayout style="@style/GnssCard">
-            <TextView
-                style="@style/GnssCardTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="更新" />
-
-            <TextView
-                android:id="@+id/update_hint"
-                style="@style/GnssHint"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="启动时会自动检查新版本" />
-
-            <android.widget.Button
-                android:id="@+id/btn_check_update"
-                style="@style/GnssBtnPrimary"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/touch_min"
-                android:layout_marginTop="12dp"
-                android:text="检查更新" />
-
-            <android.widget.Button
-                android:id="@+id/btn_view_log"
-                style="@style/GnssBtn"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/touch_min"
-                android:layout_marginTop="10dp"
-                android:text="查看更新日志" />
+            <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="更新" app:drawableStartCompat="@drawable/ic_c_download" android:drawablePadding="8dp" />
+            <TextView android:id="@+id/update_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="启动时会自动检查新版本" />
+            <android.widget.Button android:id="@+id/btn_check_update" style="@style/GnssBtnPrimary" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="12dp" android:text="检查更新" />
+            <android.widget.Button android:id="@+id/btn_view_log" style="@style/GnssBtn" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="10dp" android:text="查看更新日志" />
         </LinearLayout>
-
         <!-- 打赏支持作者：点标题展开赞赏码，点大图可放大查看 -->
         <LinearLayout style="@style/GnssCard">
-
-            <LinearLayout
-                android:id="@+id/reward_row"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <LinearLayout
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:orientation="vertical">
-
-                    <TextView
-                        style="@style/GnssCardTitle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="打赏支持作者" />
-
-                    <TextView
-                        style="@style/GnssHint"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:text="如果它帮到了你，可以展开赞赏码支持一下" />
+            <LinearLayout android:id="@+id/reward_row" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                    <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="打赏支持作者" app:drawableStartCompat="@drawable/ic_c_heart" android:drawablePadding="8dp" />
+                    <TextView style="@style/GnssHint" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="如果它帮到了你，可以展开赞赏码支持一下" />
                 </LinearLayout>
-
-                <TextView
-                    android:id="@+id/reward_arrow"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_marginLeft="10dp"
-                    android:text="展开 ▾"
-                    android:textColor="@color/brand"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                <TextView android:id="@+id/reward_arrow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="10dp" android:text="展开 ▾" android:textColor="@color/brand" android:textSize="13sp" android:textStyle="bold" />
             </LinearLayout>
-
-            <LinearLayout
-                android:id="@+id/reward_panel"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:gravity="center_horizontal"
-                android:orientation="vertical"
-                android:visibility="gone">
-
-                <ImageView
-                    android:id="@+id/reward_qr"
-                    android:layout_width="220dp"
-                    android:layout_height="220dp"
-                    android:background="@android:color/white"
-                    android:contentDescription="赞赏码"
-                    android:padding="8dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_reward_code" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:gravity="center"
-                    android:lineSpacingExtra="3dp"
-                    android:text="“软件开发不易，希望支持&#10;有问题可以联系微信 andy_xiaolei”"
-                    android:textColor="@color/text_secondary"
-                    android:textSize="@dimen/caption_text" />
-
-                <TextView
-                    style="@style/GnssHint"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center"
-                    android:text="微信扫一扫上方赞赏码 · 点图片可放大" />
+            <LinearLayout android:id="@+id/reward_panel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center_horizontal" android:orientation="vertical" android:visibility="gone">
+                <ImageView android:id="@+id/reward_qr" android:layout_width="220dp" android:layout_height="220dp" android:background="@android:color/white" android:contentDescription="赞赏码" android:padding="8dp" android:scaleType="fitCenter" android:src="@drawable/ic_reward_code" />
+                <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:gravity="center" android:lineSpacingExtra="3dp" android:text="“软件开发不易，希望支持&#10;有问题可以联系微信 andy_xiaolei”" android:textColor="@color/text_secondary" android:textSize="@dimen/caption_text" />
+                <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="微信扫一扫上方赞赏码 · 点图片可放大" />
             </LinearLayout>
         </LinearLayout>
-
         <LinearLayout style="@style/GnssCard">
-            <TextView
-                style="@style/GnssCardTitle"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="作者" />
-
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
-                android:text="小磊"
-                android:textColor="@color/text_primary"
-                android:textSize="15sp" />
-
-            <android.widget.Button
-                android:id="@+id/btn_github"
-                style="@style/GnssBtn"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/touch_min"
-                android:layout_marginTop="14dp"
-                android:text="GitHub 项目地址" />
-
-            <android.widget.Button
-                android:id="@+id/btn_home"
-                style="@style/GnssBtn"
-                android:layout_width="match_parent"
-                android:layout_height="@dimen/touch_min"
-                android:layout_marginTop="10dp"
-                android:text="作者主页" />
+            <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="作者" app:drawableStartCompat="@drawable/ic_c_user" android:drawablePadding="8dp" />
+            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="小磊" android:textColor="@color/text_primary" android:textSize="15sp" />
+            <android.widget.Button android:id="@+id/btn_github" style="@style/GnssBtn" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="14dp" android:text="GitHub 项目地址" />
+            <android.widget.Button android:id="@+id/btn_home" style="@style/GnssBtn" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="10dp" android:text="作者主页" />
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

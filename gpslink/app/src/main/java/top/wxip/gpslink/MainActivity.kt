@@ -44,6 +44,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
@@ -629,8 +630,30 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         // 页面内卡片折叠（默认折叠注入自检 / Shizuku / 命令行授权 / 信号链路 / 采样能力 / 本机局域网地址）
         setupCollapsibleCards()
 
+        // 卡片 / 分组标题的矢量图标统一着品牌紫（XML 用 app:drawableStartCompat 设图标，低版本由 AppCompat 加载）
+        setupCardIcons()
+
         // 给整棵视图树里的按钮 / 可点击文本统一挂上按压回弹反馈
         UiFx.bindPressFeedback(window.decorView)
+    }
+
+    /** 给卡片标题 / 设置分组标题的矢量图标统一着品牌紫（随主题深浅切换） */
+    private fun setupCardIcons() {
+        val color = ContextCompat.getColor(this, R.color.brand)
+        fun walk(v: View) {
+            if (v is TextView) {
+                val icons = v.compoundDrawablesRelative
+                val start = if (icons.isNotEmpty()) icons[0] else null
+                if (start != null) {
+                    val tinted = DrawableCompat.wrap(start.mutate())
+                    DrawableCompat.setTint(tinted, color)
+                    v.setCompoundDrawablesRelativeWithIntrinsicBounds(tinted, null, null, null)
+                }
+            } else if (v is android.view.ViewGroup) {
+                for (i in 0 until v.childCount) walk(v.getChildAt(i))
+            }
+        }
+        findViewById<View>(android.R.id.content)?.let { walk(it) }
     }
 
     // ---------------------------------------------------------------- 页面卡片折叠
