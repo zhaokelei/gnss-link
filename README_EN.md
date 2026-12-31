@@ -15,7 +15,7 @@ Phone A (has GPS)            Wi-Fi / Hotspot            Phone B (no GPS needed)
 
 <p align="right"><a href="./README.md">🇨🇳 中文版</a></p>
 
-## Current Version 1.5.0
+## Current Version 1.5.1
 
 Android 4.4 (API 19) and above. Main capabilities:
 

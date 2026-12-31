@@ -25,6 +25,7 @@ import org.json.JSONObject
 import top.wxip.gpslink.MainActivity
 import top.wxip.gpslink.R
 import top.wxip.gpslink.core.Geo
+import top.wxip.gpslink.core.InjectSource
 import top.wxip.gpslink.core.LinkBus
 import top.wxip.gpslink.core.LocationFrame
 import top.wxip.gpslink.core.NetInfo
@@ -34,6 +35,7 @@ import top.wxip.gpslink.core.PresetPlace
 import top.wxip.gpslink.core.Presets
 import top.wxip.gpslink.core.Protocol
 import top.wxip.gpslink.core.Role
+import top.wxip.gpslink.core.SatMirrorServer
 import top.wxip.gpslink.core.SatStats
 import top.wxip.gpslink.core.SatWire
 import top.wxip.gpslink.core.TelemetryLog
@@ -267,6 +269,10 @@ class ReceiveService : Service() {
 
     /** 首帧注入成功只打一条日志，避免 10Hz 刷屏 */
     private var loggedFirstInject = false
+
+    /** 上一次写进日志的注入来源（普通 / Root / Root + 模块），变化时写一条提示 */
+    @Volatile
+    private var lastInjectSource = ""
 
     /** 连续注入失败次数：累计 10 次（约 1 秒）就尝试重建 provider */
     private var failStreak = 0
@@ -982,6 +988,16 @@ class ReceiveService : Service() {
             startBeacon()
         }
 
+        // 本地卫星镜像：把发送端同步来的真实卫星快照转发给 LSPosed 模块，
+        // GPS Test / 导航软件才能看到真实卫星数量与信号；模块接入也会通过它回报
+        try {
+            SatMirrorServer.start { pkg ->
+                LinkBus.log("LSPosed 模块已接入：$pkg（isMock 隐藏与卫星数据同步已生效）")
+            }
+        } catch (t: Throwable) {
+            LinkBus.log("卫星镜像启动失败：${t.message}")
+        }
+
         val ip = if (useBt) "" else NetInfo.localIpv4()
         if (fixedPlace != null) resetReceiveStats()
         // 自动重连上次发送端：只在用户没有手动填 IP 时生效，优先单播给上次握手的地址；
@@ -1007,7 +1023,12 @@ class ReceiveService : Service() {
             )
         }
         if (fixedPlace == null) {
-            LinkBus.log("注入档案：${profile.label} · 提供者 ${engine.activeProviders.joinToString("/").ifEmpty { "无" }}")
+            val src = currentInjectSource()
+            lastInjectSource = src
+            LinkBus.log(
+                "注入档案：${profile.label} · 提供者 ${engine.activeProviders.joinToString("/").ifEmpty { "无" }}" +
+                    " · 来源 ${src.ifBlank { InjectSource.PLAIN }}"
+            )
         }
         if (link == "ble") {
             LinkBus.log("接收端启动（蓝牙 BLE）：房间码 $sid，等待 iPhone 连接")
@@ -1264,24 +1285,30 @@ class ReceiveService : Service() {
 
     private fun injectNow(f: LocationFrame, logOk: Boolean = false) {
         try {
+            val src = currentInjectSource()
             if (engine.inject(f, satStats)) {
                 lastInjected = f
                 failStreak = 0
                 val provider = engine.activeProviders.joinToString("/").ifEmpty { "未知" }
+                noteInjectSource(src)
                 if (!loggedFirstInject) {
                     loggedFirstInject = true
                     LinkBus.log(
-                        "注入开始 · provider=$provider · 坐标 (${fmt6(f.lat)}, ${fmt6(f.lon)})"
+                        "注入开始 · ${if (src.isNotBlank()) "$src · " else ""}provider=$provider · 坐标 (${fmt6(f.lat)}, ${fmt6(f.lon)})"
                     )
                 }
-                // 每次收到新帧并注入成功都写一条「注入成功 OK」；10Hz 外推补点与固定点循环不写，避免刷屏
+                // 每次收到新帧并注入成功都写一条「注入成功 OK」（Root 模式带注入来源）；10Hz 外推补点与固定点循环不写，避免刷屏
                 if (logOk) {
-                    LinkBus.log(TelemetryLog.injectOk(provider, f.lat, f.lon, f.accuracy))
+                    LinkBus.log(TelemetryLog.injectOk(provider, f.lat, f.lon, f.accuracy, src))
                 }
                 return
             }
-            // 注入失败：把 engine 记下的具体 provider 与异常一起抛给日志
-            logOnce("注入失败：${engine.lastError ?: "未知原因"}")
+            // 注入失败：把 engine 记下的具体 provider 与异常一起抛给日志；Root 模式标明是哪种注入失败
+            noteInjectSource(src)
+            logOnce(
+                if (src.isNotBlank()) "${src}失败：${engine.lastError ?: "未知原因"}"
+                else "注入失败：${engine.lastError ?: "未知原因"}"
+            )
             failStreak++
             if (failStreak >= 10) {
                 failStreak = 0
@@ -1313,8 +1340,30 @@ class ReceiveService : Service() {
             }
         } catch (t: Throwable) {
             // 单帧注入异常不能冒泡到接收 loop（那里会 sleep 200ms，连带丢后续包）
-            logOnce("单帧注入失败：${t.message}")
+            val src = currentInjectSource()
+            logOnce(if (src.isNotBlank()) "${src}异常：${t.message}" else "单帧注入失败：${t.message}")
         }
+    }
+
+    /** 当前注入来源：普通 / Root 注入 / Root + 模块注入（模块已接入卫星镜像时） */
+    private fun currentInjectSource(): String =
+        InjectSource.label(
+            rootEnabled = Prefs.loadRootEnabled(this),
+            rootGranted = RootHelper.isGranted(),
+            moduleActive = SatMirrorServer.hasModuleClient()
+        )
+
+    /** 注入来源发生变化（如模块中途接入 / 断开）时写一条日志，便于确认当前是哪种注入在生效 */
+    private fun noteInjectSource(src: String) {
+        if (src == lastInjectSource) return
+        val prev = lastInjectSource
+        lastInjectSource = src
+        if (prev.isBlank() && src.isBlank()) return
+        val now = src.ifBlank { InjectSource.PLAIN }
+        val lead = if (prev.isBlank()) "注入来源：$now" else "注入来源切换为：$now"
+        LinkBus.log(
+            lead + if (src == InjectSource.ROOT_MODULE) "（LSPosed 模块已接入，isMock 已隐藏、卫星数据已同步）" else ""
+        )
     }
 
     /** 坐标日志统一保留 6 位小数，和界面上的显示精度一致 */
@@ -1356,6 +1405,12 @@ class ReceiveService : Service() {
             engine.release()
         } catch (_: Throwable) {
         }
+        // 停止本地卫星镜像：LSPosed 模块会收到断线并清空伪装的卫星数据
+        try {
+            SatMirrorServer.stop()
+        } catch (_: Throwable) {
+        }
+        lastInjectSource = ""
         // 退出前把系统定位模式还原：否则用户关了应用，手机还停在「仅 GPS」，
         // 室内没有卫星信号时会表现为「完全定不了位」，很容易被当成故障
         try {
@@ -1753,6 +1808,8 @@ class ReceiveService : Service() {
                 if (o.optString("sid") != sid) return
                 val list = SatWire.decode(o)
                 satStats = SatWire.stats(list)
+                // 同步给本地卫星镜像（LSPosed 模块据此伪装 GnssStatus，让 GPS Test / 导航看到真实卫星）
+                if (list.isNotEmpty()) SatMirrorServer.publish(o.toString())
                 lastPeerAt = System.currentTimeMillis()
                 if (from != null) {
                     senderAddr = from

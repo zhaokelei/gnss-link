@@ -64,6 +64,9 @@ class RootModeTest {
         assertTrue(Prefs.loadRootEnabled(ctx))
         Prefs.saveRootEnabled(ctx, false)
         assertFalse(Prefs.loadRootEnabled(ctx))
+        assertTrue("Root 模式默认开启关闭系统融合定位（屏蔽自带 GPS）", Prefs.loadRootFusedOff(ctx))
+        Prefs.saveRootFusedOff(ctx, false)
+        assertFalse(Prefs.loadRootFusedOff(ctx))
         Prefs.saveRootFusedOff(ctx, true)
         assertTrue(Prefs.loadRootFusedOff(ctx))
     }

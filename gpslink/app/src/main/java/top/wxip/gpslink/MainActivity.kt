@@ -836,7 +836,14 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             if (running) {
                 setBackgroundResource(R.drawable.bg_btn_danger)
                 setTextColor(ContextCompat.getColor(context, R.color.hero_text))
-                text = if (receive) "停止接收" else "停止共享"
+                text = if (receive) {
+                    InjectSource.runningButtonText(
+                        "RECEIVER",
+                        Prefs.loadRootEnabled(context),
+                        RootHelper.isGranted(),
+                        SatMirrorServer.hasModuleClient()
+                    )
+                } else "停止共享"
                 isEnabled = true
                 setOnClickListener { act("stop") }
             } else {
@@ -2562,7 +2569,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 setSwitch(R.id.shizuku_fused_off, d.optBoolean("shizukuFusedOff", false))
                 setSwitch(R.id.shizuku_shell_fallback, d.optBoolean("shizukuFallback", false))
                 setSwitch(R.id.root_enabled, d.optBoolean("rootEnabled", false))
-                setSwitch(R.id.root_fused_off, d.optBoolean("rootFusedOff", false))
+                setSwitch(R.id.root_fused_off, d.optBoolean("rootFusedOff", true))
                 renderVerboseUi()
                 lastSenderShown = ""
                 renderAutoReconnect(true)
@@ -4146,9 +4153,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         // LSPosed 模块提示：装了 LSPosed 管理器时提示去启用并勾选作用域（点这行可直接打开）
         val lsp = lsposedPackage()
         findViewById<TextView>(R.id.root_lsposed_hint)?.text = if (lsp != null)
-            "已检测到 LSPosed 管理器。本应用内置 LSPosed 模块：在 LSPosed「模块」中启用 GNSS Link，并把需要伪装的导航/地图 App 勾进作用域（如高德、百度、腾讯、Google 地图），强行停止目标 App 后即可隐藏 isMock 标记，让它们把注入位置当成真实 GPS。点此打开 LSPosed 管理器。"
+            "已检测到 LSPosed 管理器。本应用内置 LSPosed 模块：在 LSPosed「模块」中启用 GNSS Link，并把需要伪装的导航/地图/GPS Test App 勾进作用域（只勾需要的即可，不建议全选，如高德、高德车机版、百度、腾讯、Google 地图），强行停止目标 App 后即可隐藏 isMock 标记并把真实卫星数据同步给它们，让它们把注入位置当成真实 GPS 并显示卫星。点此打开 LSPosed 管理器。"
         else
-            "本应用同时是 LSPosed 模块：设备装有 LSPosed 时，在 LSPosed 管理器中启用「GNSS Link」并勾选需要伪装的导航/地图 App（作用域），即可隐藏 isMock 标记，让它们把注入位置当成真实 GPS。"
+            "本应用同时是 LSPosed 模块：设备装有 LSPosed 时，在 LSPosed 管理器中启用「GNSS Link」并勾选需要伪装的导航/地图/GPS Test App（作用域，只勾需要的即可，不建议全选），即可隐藏 isMock 标记并把真实卫星数据同步给它们，让它们把注入位置当成真实 GPS 并显示卫星。"
     }
 
     /**

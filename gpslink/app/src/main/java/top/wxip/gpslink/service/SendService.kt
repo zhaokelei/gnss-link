@@ -859,6 +859,10 @@ class SendService : Service(), LocationListener {
                     if (countRate) sentInWindow++
                     txCount++
                     if (okLog != null) LinkBus.log(okLog)
+                    if (lastLoggedError.startsWith("蓝牙发送失败")) lastLoggedError = ""
+                } else {
+                    // 旧实现在这里静默失败：界面仍显示已连接、接收端却收不到帧（表现就是发一会就断）
+                    logOnce("蓝牙发送失败：链路可能已断开，正在自动重连…")
                 }
                 return@post
             }

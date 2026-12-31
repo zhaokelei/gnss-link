@@ -379,5 +379,6 @@ object Prefs {
     fun loadRootEnabled(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(K_ROOT_ENABLED, false)
 
     fun saveRootFusedOff(ctx: Context, on: Boolean) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(K_ROOT_FUSED_OFF, on).apply()
-    fun loadRootFusedOff(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(K_ROOT_FUSED_OFF, false)
+    /** 默认开启：Root 注入时屏蔽网络/融合定位，避免设备自带 GPS 之外的真实定位把蓝点拉回 */
+    fun loadRootFusedOff(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(K_ROOT_FUSED_OFF, true)
 }

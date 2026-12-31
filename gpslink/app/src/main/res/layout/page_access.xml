@@ -114,19 +114,19 @@
             <LinearLayout style="@style/GnssSectionRow" android:layout_marginTop="10dp">
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="启用 Root 注入" android:textColor="@color/text_primary" android:textSize="14sp" />
-                    <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="开始接收时用 root 自动授予本应用模拟位置权限并加入电池白名单，无需在开发者选项里手动选择模拟位置应用" />
+                    <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="开始接收时用 root 自动授予本应用模拟位置权限（免去开发者选项里手动选择）并加入电池白名单；已在开发者选项手动选过本应用时可不启用。LSPosed 模块只隐藏 isMock 标记，不代授模拟位置权限" />
                 </LinearLayout>
                 <androidx.appcompat.widget.SwitchCompat android:id="@+id/root_enabled" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="10dp" android:minHeight="@dimen/touch_min" android:minWidth="@dimen/touch_min" android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
             </LinearLayout>
             <LinearLayout style="@style/GnssSectionRow" android:layout_marginTop="10dp">
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="关闭系统融合定位" android:textColor="@color/text_primary" android:textSize="14sp" />
-                    <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="把系统定位模式改为「仅 GPS/传感器」，避免 Wi-Fi / 基站定位把蓝点拉回真实位置；停止接收后恢复高精度" />
+                    <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="Root 模式下默认开启：设备自带 GPS 时用测试位置顶替 gps 并关闭网络/融合定位，避免真实定位把蓝点拉回；无 GPS 设备开启也无害，停止接收后恢复高精度" />
                 </LinearLayout>
                 <androidx.appcompat.widget.SwitchCompat android:id="@+id/root_fused_off" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="10dp" android:minHeight="@dimen/touch_min" android:minWidth="@dimen/touch_min" android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
             </LinearLayout>
             <TextView android:id="@+id/root_boundary" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="边界说明：Root 可免开发者选项自动授权模拟位置、关闭融合定位并加入电池白名单；注入走的仍是系统测试位置通道，Android 会强制标记 isMock=true，root 本身无法抹除，要完全伪装成硬件 GPS 需 LSPosed 等系统层 hook（本应用已内置 LSPosed 模块，见下方说明）。" />
-            <TextView android:id="@+id/root_lsposed_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="本应用同时是 LSPosed 模块：设备装有 LSPosed 时，在 LSPosed 管理器中启用「GNSS Link」并勾选需要伪装的导航/地图 App（作用域），即可隐藏 isMock 标记，让它们把注入位置当成真实 GPS。" />
+            <TextView android:id="@+id/root_lsposed_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="本应用同时是 LSPosed 模块：设备装有 LSPosed 时，在 LSPosed 管理器中启用「GNSS Link」并勾选需要伪装的导航/地图/GPS Test App（作用域，只勾需要的即可，不建议全选），即可隐藏 isMock 标记并把真实卫星数据同步给它们，让它们把注入位置当成真实 GPS 并显示卫星。" />
         </LinearLayout>
         <LinearLayout style="@style/GnssCard" android:tag="card_adb">
             <LinearLayout style="@style/GnssSectionRow" android:tag="card_adb_hdr">

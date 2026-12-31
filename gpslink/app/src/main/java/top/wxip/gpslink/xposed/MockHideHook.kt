@@ -24,7 +24,9 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage
  * 本模块在目标 App 进程内：
  *  - hook `Location.isMock()`（Android 12+）与 `Location.isFromMockProvider()`（旧版/兼容方法）恒返回 false；
  *  - hook `Location.getExtras()`，去掉 "mockLocation" 扩展项；
- *  - hook `Settings.Secure.getString/getInt`，把 "mock_location" 读取结果伪装成 0（旧版系统开关检测点）。
+ *  - hook `Settings.Secure.getString/getInt`，把 "mock_location" 读取结果伪装成 0（旧版系统开关检测点）；
+ *  - 通过 [SatMask] 连接 GNSS Link 本机卫星镜像，把发送端的真实卫星伪装为 GnssStatus 回调，
+ *    让 GPS Test / 导航软件也能显示真实的卫星数量与信号（见 SatMask.kt）。
  *
  * 说明：
  *  - 只影响被 LSPosed 注入的进程（用户勾选的地图 App），不改系统文件、无需重启系统；
@@ -43,11 +45,17 @@ class MockHideHook : IXposedHookLoadPackage {
         } catch (t: Throwable) {
             log("hook location failed in $pkg: ${t.javaClass.simpleName}: ${t.message}")
         }
-        // 系统框架进程（system_server）只做位置标记 hook，不动 Secure 设置读取
+        // 系统框架进程（system_server）只做位置标记 hook，不动 Secure 设置读取 / 卫星伪装
         if (pkg != "android") {
             try {
                 hookMockSetting(lpparam.classLoader)
             } catch (_: Throwable) {
+            }
+            // 卫星数据伪装：把接收端同步来的真实卫星伪装成系统 GnssStatus，GPS Test / 导航软件可见
+            try {
+                SatMask.install(pkg, lpparam.classLoader)
+            } catch (t: Throwable) {
+                log("sat mask install failed in $pkg: ${t.javaClass.simpleName}: ${t.message}")
             }
         }
     }

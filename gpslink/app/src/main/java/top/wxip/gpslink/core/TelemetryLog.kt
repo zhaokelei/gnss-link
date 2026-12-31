@@ -25,10 +25,16 @@ object TelemetryLog {
         seq, lat, lon, accuracyMeters, speedMps, target
     )
 
-    /** 接收端新帧注入成功摘要 */
-    fun injectOk(provider: String, lat: Double, lon: Double, accuracyMeters: Float): String = String.format(
-        Locale.US,
-        "注入成功 OK · provider=%s · 坐标 (%.6f, %.6f) · ±%.0fm",
-        provider, lat, lon, accuracyMeters
-    )
+    /**
+     * 接收端新帧注入成功摘要。
+     * [source] 为注入来源（Root 注入 / Root + 模块注入），为空时保持普通格式不变。
+     */
+    fun injectOk(provider: String, lat: Double, lon: Double, accuracyMeters: Float, source: String = ""): String {
+        val tag = if (source.isBlank()) "" else " · $source"
+        return String.format(
+            Locale.US,
+            "注入成功 OK%s · provider=%s · 坐标 (%.6f, %.6f) · ±%.0fm",
+            tag, provider, lat, lon, accuracyMeters
+        )
+    }
 }
