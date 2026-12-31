@@ -111,6 +111,11 @@
             </LinearLayout>
             <TextView android:id="@+id/root_state" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="正在检测 Root 状态…" />
             <android.widget.Button android:id="@+id/btn_root" style="@style/GnssBtn" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="10dp" android:text="检测并授权 Root" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="horizontal">
+                <android.widget.Button android:id="@+id/btn_selftest_root" style="@style/GnssBtn" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_weight="1" android:text="单 Root 自检（北京）" />
+                <android.widget.Button android:id="@+id/btn_selftest_module" style="@style/GnssBtn" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_marginLeft="8dp" android:layout_weight="1" android:text="Root+模块自检（广州）" />
+            </LinearLayout>
+            <TextView android:id="@+id/root_selftest_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="自检说明：单 Root 自检注入北京天安门（仅验证 Root 注入通道）；Root + 模块自检注入广州塔、屏蔽设备自带 GPS / 融合定位并模拟 10 颗 GPS 卫星（ID 1~10、C/N0 全为 88.0）——在 GPS Test 看到 10 行全是 88.0 且位置为广州塔，即读到自检数据。自检中可点主按钮「停止接收」结束。" />
             <LinearLayout style="@style/GnssSectionRow" android:layout_marginTop="10dp">
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="启用 Root 注入" android:textColor="@color/text_primary" android:textSize="14sp" />

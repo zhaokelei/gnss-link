@@ -642,8 +642,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             if (!uiBinding) act("shizuku-fallback", JSONObject().put("enabled", on))
         }
 
-        // 授权页 · Root 注入（检测授权 / 启用 / 关闭融合）
+        // 授权页 · Root 注入（检测授权 / 启用 / 关闭融合 / Root 自检）
         findViewById<Button>(R.id.btn_root)?.setOnClickListener { onRootClick() }
+        findViewById<Button>(R.id.btn_selftest_root)?.setOnClickListener { startRootSelfTest(module = false) }
+        findViewById<Button>(R.id.btn_selftest_module)?.setOnClickListener { startRootSelfTest(module = true) }
         findViewById<SwitchCompat>(R.id.root_enabled)?.setOnCheckedChangeListener { _, on ->
             if (!uiBinding) act("root-enabled", JSONObject().put("enabled", on))
         }
@@ -4245,6 +4247,41 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             "已检测到 LSPosed 管理器。本应用内置 LSPosed 模块：在 LSPosed「模块」中启用 GNSS Link，并把需要伪装的导航/地图/GPS Test App 勾进作用域（只勾需要的即可，不建议全选，如高德、高德车机版、百度、腾讯、Google 地图），强行停止目标 App 后即可隐藏 isMock 标记并把真实卫星数据同步给它们，让它们把注入位置当成真实 GPS 并显示卫星。点此打开 LSPosed 管理器。"
         else
             "本应用同时是 LSPosed 模块：设备装有 LSPosed 时，在 LSPosed 管理器中启用「GNSS Link」并勾选需要伪装的导航/地图/GPS Test App（作用域，只勾需要的即可，不建议全选），即可隐藏 isMock 标记并把真实卫星数据同步给它们，让它们把注入位置当成真实 GPS 并显示卫星。"
+    }
+
+    /**
+     * Root 注入自检：
+     *  - 单 Root 自检：注入北京 · 天安门广场坐标（只验证 root 注入通道能否替换系统定位）；
+     *  - Root + 模块自检：注入广州 · 广州塔坐标，屏蔽设备自带 GPS（关闭融合定位 + 测试位置顶替 gps/fused），
+     *    并模拟 10 颗 GPS 卫星（ID 1~10、C/N0 全 88.0）推给模块，GPS Test / 导航软件都能看到。
+     */
+    private fun startRootSelfTest(module: Boolean) {
+        startSatMirror()
+        val label = if (module) "Root + 模块注入自检" else "单 Root 注入自检"
+        if (!RootHelper.isGranted() || !Prefs.loadRootEnabled(this)) {
+            toast("请先完成 Root 授权并打开「启用 Root 注入」")
+            return
+        }
+        if (module && !SatMirrorServer.hasModuleClient()) {
+            toast("模块未接入：请在 LSPosed 启用「GNSS Link」并勾选 GPS Test 等目标应用，然后强行停止并重开目标应用")
+            return
+        }
+        val key = if (module) "gd_canton" else "bj_tiananmen"
+        val place = Presets.find(key) ?: return
+        if (!mockAccessOk()) {
+            toast("模拟位置授权尚未就绪，请先确认 Root 授权仍然有效")
+            return
+        }
+        try {
+            ReceiveService.selfTest(this, key, module)
+            if (module) {
+                toast("$label：广州 · ${place.name}（${place.coordText}）\n模拟 10 颗 GPS 卫星 C/N0 全 88.0，打开 GPS Test 核对")
+            } else {
+                toast("$label：北京 · ${place.name}（${place.coordText}）\n打开地图应蓝点落在此处")
+            }
+        } catch (t: Throwable) {
+            toast("$label 启动失败：${t.message}")
+        }
     }
 
     /**

@@ -38,6 +38,7 @@ import top.wxip.gpslink.core.Role
 import top.wxip.gpslink.core.SatMirrorServer
 import top.wxip.gpslink.core.SatStats
 import top.wxip.gpslink.core.SatWire
+import top.wxip.gpslink.core.SelfTestSats
 import top.wxip.gpslink.core.TelemetryLog
 import top.wxip.gpslink.core.TrackRecorder
 import top.wxip.gpslink.mock.InjectionProfile
@@ -77,6 +78,7 @@ class ReceiveService : Service() {
         const val ACTION_SET_PROFILE = "top.wxip.gpslink.action.SET_PROFILE"
         const val ACTION_PLAY = "top.wxip.gpslink.action.PLAY_TRACK"
         const val ACTION_FIXED = "top.wxip.gpslink.action.FIXED_POINT"
+        const val ACTION_SELFTEST = "top.wxip.gpslink.action.ROOT_SELFTEST"
         const val ACTION_CLEAR_FIXED = "top.wxip.gpslink.action.CLEAR_FIXED_POINT"
         const val EXTRA_PORT = "port"
         const val EXTRA_SID = "sid"
@@ -85,6 +87,7 @@ class ReceiveService : Service() {
         const val EXTRA_LINK = "link"
         const val EXTRA_TRACK = "track_path"
         const val EXTRA_FIXED_KEY = "fixed_key"
+        const val EXTRA_SELFTEST_MODE = "selftest_mode"
         const val EXTRA_HOST = "host"
         const val EXTRA_PROFILE = "profile"
 
@@ -111,6 +114,22 @@ class ReceiveService : Service() {
             val i = Intent(ctx, ReceiveService::class.java).apply {
                 action = ACTION_FIXED
                 putExtra(EXTRA_FIXED_KEY, key)
+            }
+            ContextCompat.startForegroundService(ctx, i)
+        }
+
+        /**
+         * Root 注入自检：注入一个标志性城市坐标，不依赖发送端。
+         *
+         * @param key Presets 地点 key：单 Root 自检用北京的 bj_tiananmen，Root + 模块自检用广州的 gd_canton
+         * @param module true = Root + 模块自检（额外屏蔽自带 GPS、模拟 10 颗 GPS 卫星推给模块）；
+         *               false = 单 Root 自检（只验证 root 注入通道）
+         */
+        fun selfTest(ctx: Context, key: String, module: Boolean) {
+            val i = Intent(ctx, ReceiveService::class.java).apply {
+                action = ACTION_SELFTEST
+                putExtra(EXTRA_FIXED_KEY, key)
+                putExtra(EXTRA_SELFTEST_MODE, if (module) "module" else "root")
             }
             ContextCompat.startForegroundService(ctx, i)
         }
@@ -366,6 +385,10 @@ class ReceiveService : Service() {
     /** 纯自检（没有接收会话）时用的回读定时器，start() 里的秒级 ticker 此时不跑 */
     private var verifyTicker: Runnable? = null
 
+    /** Root 自检模式：null=普通固定点/接收；"root"=单 Root 自检；"module"=Root + 模块自检（模拟卫星） */
+    @Volatile
+    private var selfTestMode: String? = null
+
     /** 主线程定时器：固定点注入与取消都要能跨动作回调，不能每次新建 Handler */
     private val handler by lazy { Handler(Looper.getMainLooper()) }
 
@@ -396,6 +419,16 @@ class ReceiveService : Service() {
             if (!guardLocation()) return START_NOT_STICKY
             if (!startAsForeground()) return START_NOT_STICKY
             startFixed(intent.getStringExtra(EXTRA_FIXED_KEY).orEmpty())
+            return START_NOT_STICKY
+        }
+
+        if (intent?.action == ACTION_SELFTEST) {
+            if (!guardLocation()) return START_NOT_STICKY
+            if (!startAsForeground()) return START_NOT_STICKY
+            startFixed(
+                intent.getStringExtra(EXTRA_FIXED_KEY).orEmpty(),
+                intent.getStringExtra(EXTRA_SELFTEST_MODE)
+            )
             return START_NOT_STICKY
         }
 
@@ -744,7 +777,7 @@ class ReceiveService : Service() {
      * 接收端已在跑时，注入期间**暂停接收**发送端数据：链路保持（心跳照发），
      * 但 LOC/SAT 一律丢弃，不再计帧、不再刷坐标；取消后立刻恢复接收。
      */
-    private fun startFixed(key: String) {
+    private fun startFixed(key: String, mode: String? = null) {
         val place = Presets.find(key)
         if (place == null) {
             LinkBus.log("未知的预设地点：$key")
@@ -754,8 +787,11 @@ class ReceiveService : Service() {
             }
             return
         }
+        // 自检模式：root = 单 Root 注入自检（北京）；module = Root + 模块注入自检（广州 + 模拟卫星 + 屏蔽自带 GPS）
+        val testMode = if (mode == "root" || mode == "module") mode else null
         try {
-            prepareEngine()
+            // 自检统一用融合直通优先档案（覆盖 fused/gps/network），保证 GPS Test 与导航都能读到
+            prepareEngine(if (testMode != null) InjectionProfile.FUSED_PRIORITY else InjectionProfiles.load(this))
         } catch (t: Throwable) {
             LinkBus.log(t.message ?: "模拟位置初始化失败")
             if (!running) {
@@ -768,6 +804,42 @@ class ReceiveService : Service() {
         // 换点时不重启服务，只替换目标，避免接收端被连带断开
         fixedTicker?.let { handler.removeCallbacks(it) }
         fixedPlace = place
+
+        // 自检状态切换：模块自检才推模拟卫星；退出任何自检都清掉残留卫星数据
+        val prevMode = selfTestMode
+        selfTestMode = testMode
+        if (testMode != prevMode) {
+            satStats = if (testMode == "module") SelfTestSats.stats() else SatStats.EMPTY
+            if (testMode == "module") {
+                try {
+                    SatMirrorServer.start { pkg ->
+                        val who = if (pkg == packageName) "GNSS Link 自身进程" else pkg
+                        LinkBus.log("LSPosed 模块已接入：$who（isMock 隐藏与卫星数据同步已生效）")
+                    }
+                } catch (_: Throwable) {
+                }
+            } else {
+                try {
+                    SatMirrorServer.clearSatellites()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        if (testMode != null) {
+            // 自检：Root 补授权 + 强制屏蔽系统融合定位（自带 GPS 的接收端不让真实定位把蓝点拉回）
+            thread {
+                try {
+                    RootOps.grantMockLocation(packageName, 3000L)
+                    when (engine.disableFusedLocationViaRoot()) {
+                        true -> LinkBus.log("自检：已屏蔽系统融合定位（location_mode=1，仅 GPS/传感器）")
+                        false -> LinkBus.log("自检：关闭系统融合定位被拒绝（${RootHelper.lastError ?: "退出码非 0"}）")
+                        null -> LinkBus.log("自检：Root 不可用，未能关闭系统融合定位")
+                    }
+                } catch (t: Throwable) {
+                    LinkBus.log("自检：root 配置异常 ${t.message}")
+                }
+            }
+        }
 
         if (!running) {
             // 没有接收会话：就是纯自检，不开 socket
@@ -798,8 +870,17 @@ class ReceiveService : Service() {
             else
                 "固定位置注入：${place.province} · ${place.name}"
         )
+        if (testMode == "root") {
+            LinkBus.log("单 Root 注入自检：北京 · ${place.name}（${place.coordText}）— 打开任意地图应蓝点落在此处")
+        } else if (testMode == "module") {
+            LinkBus.log("Root + 模块注入自检：广州 · ${place.name}（${place.coordText}）— 已屏蔽设备自带 GPS / 融合定位")
+            LinkBus.log(
+                "自检模拟卫星：${SelfTestSats.COUNT} 颗全为 GPS（ID 1~${SelfTestSats.COUNT}），C/N0 全为 88.0，全部参与定位；" +
+                    "在 GPS Test 看到 10 行全是 88.0 且位置为广州塔即读到自检数据"
+            )
+        }
         updateNotification(
-            if (paused) "固定点注入中 · 接收已暂停" else "固定点注入中 · ${place.name}"
+            if (testMode != null) "自检注入中 · ${place.name}" else if (paused) "固定点注入中 · 接收已暂停" else "固定点注入中 · ${place.name}"
         )
 
         // 没有接收会话时，start() 的秒级 ticker 不存在，验证回读得自己起一个，
@@ -830,6 +911,13 @@ class ReceiveService : Service() {
                 )
                 lastFrame = frame
                 lastFrameElapsed = SystemClock.elapsedRealtime()
+                // Root + 模块自检：每拍把「一眼可辨认」的 10 颗模拟卫星推给模块（GPS Test 等实时刷新）
+                if (testMode == "module") {
+                    try {
+                        SatMirrorServer.publish(SelfTestSats.encoded(sid))
+                    } catch (_: Throwable) {
+                    }
+                }
                 injectNow(frame)
                 LinkBus.update {
                     it.copy(
@@ -894,6 +982,14 @@ class ReceiveService : Service() {
         lastFrameElapsed = 0
         predictor.reset()
         bridgeState = 0
+        if (selfTestMode != null) {
+            selfTestMode = null
+            satStats = SatStats.EMPTY
+            try {
+                SatMirrorServer.clearSatellites()
+            } catch (_: Throwable) {
+            }
+        }
 
         if (socket != null || bt != null) {
             // 恢复接收前清掉暂停期间的统计口子，速率从下一帧重新计
@@ -1435,6 +1531,8 @@ class ReceiveService : Service() {
         lastFrame = null
         lastInjected = null
         lastFrameElapsed = 0
+        selfTestMode = null
+        satStats = SatStats.EMPTY
         // 下次启动重新打“注入开始”，失败计数也归零
         loggedFirstInject = false
         failStreak = 0
