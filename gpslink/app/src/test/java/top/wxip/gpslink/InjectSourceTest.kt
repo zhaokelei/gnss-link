@@ -41,7 +41,7 @@ class InjectSourceTest {
         val svc = java.io.File("src/main/java/top/wxip/gpslink/service/ReceiveService.kt").readText()
         assertTrue(svc.contains("SatMirrorServer.start"))
         assertTrue(svc.contains("SatMirrorServer.publish(o.toString())"))
-        assertTrue(svc.contains("SatMirrorServer.stop()"))
+        assertTrue(svc.contains("SatMirrorServer.clearSatellites()"))
         assertTrue(svc.contains("TelemetryLog.injectOk(provider, f.lat, f.lon, f.accuracy, src)"))
         assertTrue(svc.contains("noteInjectSource(src)"))
         assertTrue("失败日志要带来源", svc.contains("${'$'}{src}失败："))

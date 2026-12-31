@@ -1405,9 +1405,9 @@ class ReceiveService : Service() {
             engine.release()
         } catch (_: Throwable) {
         }
-        // 停止本地卫星镜像：LSPosed 模块会收到断线并清空伪装的卫星数据
+        // 停止接收：清空卫星快照并通知模块清掉伪装的卫星数据；镜像服务保留，模块接入状态不闪断
         try {
-            SatMirrorServer.stop()
+            SatMirrorServer.clearSatellites()
         } catch (_: Throwable) {
         }
         lastInjectSource = ""

@@ -91,6 +91,23 @@ object SatMirrorServer {
         }
     }
 
+    /**
+     * 停止接收时调用：清掉最近卫星快照，并通知已接入的模块清空卫星数据（目标 App 恢复系统原始行为）。
+     * 镜像服务本身保持监听：模块连接不断开，「模块状态：正常」不会因为停一次接收就闪成待接入。
+     */
+    fun clearSatellites() {
+        if (!running) return
+        val clear = "{\"t\":\"SAT_CLEAR\"}"
+        lastPayload = null
+        synchronized(lock) {
+            val dead = ArrayList<Client>()
+            for (c in clients) {
+                if (!writeLine(c, clear)) dead.add(c)
+            }
+            for (c in dead) removeLocked(c)
+        }
+    }
+
     /** 发布一条 T_SAT 原始 JSON（每行一条），转发给所有已接入的模块客户端 */
     fun publish(jsonLine: String) {
         if (!running) return

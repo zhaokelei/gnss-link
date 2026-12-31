@@ -197,12 +197,18 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         // 原生界面：布局由 res/layout 提供，所有状态通过 render() 直接写控件
         applyOrientation(Prefs.loadOrientation(this))
         setContentView(R.layout.activity_main)
-        uiRole = savedInstanceState?.getString(KEY_ROLE) ?: uiRole
+        uiRole = savedInstanceState?.getString(KEY_ROLE) ?: restoreLastRole()
         bindUi()
         buildProfileList()
-        findViewById<RadioGroup>(R.id.role).check(
-            if (uiRole == "receiver") R.id.role_receive else R.id.role_send
-        )
+        // 初始角色单选不触发切换监听（避免冷启动服务仍在跑时误弹「请先停止接收」提示）
+        uiBinding = true
+        try {
+            findViewById<RadioGroup>(R.id.role).check(
+                if (uiRole == "receiver") R.id.role_receive else R.id.role_send
+            )
+        } finally {
+            uiBinding = false
+        }
         ready = true
         LinkBus.add(this)
         // 原生界面没有 ready 握手，这里主动推一次首屏数据
@@ -215,6 +221,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         emitLog()
         // Shizuku 的 binder 就绪/授权结果都是跨进程异步回调，注册一次即可覆盖整个页面生命周期
         ShizukuHelper.startObserving { uiHandler.post { refreshShizukuUi() } }
+        // 本地卫星镜像随界面打开就启动：LSPosed 模块一加载（哪怕只注入 GNSS Link 自身）即可接入，
+        // Root 卡片能立刻显示模块状态正常 / 主按钮识别 Root + 模块注入
+        startSatMirror()
         // 旋转会重建 Activity，页签要回到用户原来那一页
         showPage(savedInstanceState?.getString(KEY_PAGE) ?: uiPage)
         // 首次打开主动申请定位权限；拒绝了也能正常浏览界面，只显示引导条
@@ -466,6 +475,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 return@setOnCheckedChangeListener
             }
             uiRole = target
+            // 记住上次选择：重启 App 后自动恢复「接收定位 / 共享定位」，不再强制回到发送端
+            Prefs.saveLastRole(this, if (target == "receiver") Role.RECEIVER.name else Role.SENDER.name)
             refreshRoleUi()
         }
         // start 的点击行为由 renderRunState 统一接管（未运行时启动、运行中则停止）
@@ -492,13 +503,44 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
         // 设置页
         findViewById<RadioGroup>(R.id.mode).setOnCheckedChangeListener { _, id ->
-            if (!uiBinding) applyModeUi(
-                when (id) {
-                    R.id.mode_bt -> "rfcomm"
-                    R.id.mode_ble -> "ble"
-                    else -> "udp"
-                }
-            )
+            if (uiBinding) return@setOnCheckedChangeListener
+            val link = when (id) {
+                R.id.mode_bt -> "rfcomm"
+                R.id.mode_ble -> "ble"
+                else -> "udp"
+            }
+            // 选完传输方式立即保存，重启后保持（原来只在点「开始」时才写盘）
+            Prefs.saveLink(this, link)
+            useBt = link != "udp"
+            Prefs.saveUseBt(this, useBt)
+            applyModeUi(link)
+        }
+        // 发送采样频率：改动即持久化（原来只在点「开始」时才写盘，直接重启会回到默认 1Hz）
+        findViewById<RadioGroup>(R.id.sample).setOnCheckedChangeListener { _, id ->
+            if (uiBinding) return@setOnCheckedChangeListener
+            val ms = when (id) {
+                R.id.sample_500 -> 500
+                R.id.sample_200 -> 200
+                R.id.sample_100 -> 100
+                else -> 1000
+            }
+            Prefs.saveInterval(this, ms)
+            if (LinkBus.status.running && LinkBus.status.role == Role.SENDER) {
+                SendService.setInterval(this, ms)
+            }
+        }
+        // 接收注入频率：同样改动即持久化，运行中立即生效
+        findViewById<RadioGroup>(R.id.inject).setOnCheckedChangeListener { _, id ->
+            if (uiBinding) return@setOnCheckedChangeListener
+            val ms = when (id) {
+                R.id.inject_1000 -> 1000
+                R.id.inject_200 -> 200
+                else -> 100
+            }
+            Prefs.saveInject(this, ms)
+            if (LinkBus.status.running && LinkBus.status.role == Role.RECEIVER) {
+                ReceiveService.setInjectInterval(this, ms)
+            }
         }
         findViewById<Button>(R.id.btn_pick_bt).setOnClickListener { act("pick-bt") }
         findViewById<Button>(R.id.btn_track_play).setOnClickListener {
@@ -2554,6 +2596,11 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                         else -> R.id.inject_100
                     }
                 )
+                val savedRole = d.optString("role", uiRole)
+                uiRole = if (savedRole == "receiver") "receiver" else "sender"
+                findViewById<RadioGroup>(R.id.role).check(
+                    if (uiRole == "receiver") R.id.role_receive else R.id.role_send
+                )
                 setSwitch(R.id.autostart, d.optBoolean("autoStart"))
                 setSwitch(R.id.track_toggle, d.optBoolean("trackEnabled"))
                 setSwitch(R.id.nmea, d.optBoolean("nmeaEnabled"))
@@ -2667,6 +2714,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 applyRoleLock(running)
                 syncPresetState()
                 renderRunState(running, role)
+                if (uiPage == "access") refreshRootUi()
                 findViewById<Button>(R.id.stop)?.apply {
                     visibility = View.GONE
                     isEnabled = running
@@ -2926,6 +2974,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             .put("shizukuFallback", Prefs.loadShizukuFallback(this))
             .put("rootEnabled", Prefs.loadRootEnabled(this))
             .put("rootFusedOff", Prefs.loadRootFusedOff(this))
+            .put("role", uiRole)
             .put("package", packageName)
             .put("keepAlive", Prefs.loadKeepAlive(this))
             // 排查车机问题时最需要的一行：报出系统版本，便于区分不同 ROM 的差异
@@ -3850,6 +3899,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         publishChecks()
         syncOverlay()
         probeRootIfEnabled()
+        lspChecked = false
         publishBtLabel()
         // 网络可能在后台期间变化（连上/断开 Wi-Fi、开热点），回到前台刷新本机地址列表
         renderLanAddrs(true)
@@ -3864,9 +3914,47 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
     override fun onPause() {
         resumed = false
+        persistUiInputs()
         satMonitor.stop()
         syncOverlay()
         super.onPause()
+    }
+
+    /**
+     * 离开界面时把连接参数输入框（对端 IP / 端口 / 房间码）与 NMEA 端口落盘：
+     * 之前这些只在点「开始」或切换开关时才保存，改完直接退出 / 重启会丢失并回到默认值。
+     * 运行中连接参数已锁定、且本来就是启动时保存的值，不覆盖。
+     */
+    private fun persistUiInputs() {
+        if (isFinishing || isDestroyed) return
+        if (LinkBus.status.running) return
+        try {
+            val port = findViewById<EditText>(R.id.port)?.text?.toString()?.trim()?.toIntOrNull()
+            if (port != null && port in 1024..65535) {
+                val sid = findViewById<EditText>(R.id.sid)?.text?.toString()?.trim()?.ifBlank { "8888" } ?: "8888"
+                val host = findViewById<EditText>(R.id.host)?.text?.toString()?.trim().orEmpty()
+                val interval = when (findViewById<RadioGroup>(R.id.sample)?.checkedRadioButtonId) {
+                    R.id.sample_500 -> 500
+                    R.id.sample_200 -> 200
+                    R.id.sample_100 -> 100
+                    else -> 1000
+                }
+                Prefs.saveSend(this, host, port, sid, interval)
+            }
+            val nmeaPort = findViewById<EditText>(R.id.nmea_port)?.text?.toString()?.trim()?.toIntOrNull()
+            if (nmeaPort != null && nmeaPort in 1024..65535) {
+                Prefs.saveNmea(this, Prefs.loadNmeaEnabled(this), nmeaPort)
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** 冷启动恢复上次选择的角色（保存值为 Role 枚举名，兼容大小写）；没有记录时默认发送端 */
+    private fun restoreLastRole(): String {
+        val last = try { Prefs.loadLastRole(this) } catch (_: Throwable) { "" }
+        return if (last.equals("receiver", ignoreCase = true) || last.equals(Role.RECEIVER.name, ignoreCase = true)) {
+            "receiver"
+        } else "sender"
     }
 
     override fun onDestroy() {
@@ -4151,7 +4239,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             alpha = if (granted) 1f else 0.5f
         }
         // LSPosed 模块提示：装了 LSPosed 管理器时提示去启用并勾选作用域（点这行可直接打开）
-        val lsp = lsposedPackage()
+        val lsp = lspCached()
+        renderModuleState(modState = findViewById(R.id.root_module_state), lsp = lsp)
         findViewById<TextView>(R.id.root_lsposed_hint)?.text = if (lsp != null)
             "已检测到 LSPosed 管理器。本应用内置 LSPosed 模块：在 LSPosed「模块」中启用 GNSS Link，并把需要伪装的导航/地图/GPS Test App 勾进作用域（只勾需要的即可，不建议全选，如高德、高德车机版、百度、腾讯、Google 地图），强行停止目标 App 后即可隐藏 isMock 标记并把真实卫星数据同步给它们，让它们把注入位置当成真实 GPS 并显示卫星。点此打开 LSPosed 管理器。"
         else
@@ -4280,6 +4369,55 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                     refreshRootUi()
                     publishChecks()
                 }
+            }
+        }
+    }
+
+    /** 启动本机卫星镜像（幂等）：接收服务启动时也会调用；模块接入回调写运行日志 */
+    private fun startSatMirror() {
+        try {
+            SatMirrorServer.start { pkg ->
+                val who = if (pkg == packageName) "GNSS Link 自身进程" else pkg
+                LinkBus.log("LSPosed 模块已接入：$who（isMock 隐藏与卫星数据同步已生效）")
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
+    /** LSPosed 管理器包名缓存：Root 卡片随状态流刷新时不必反复查 PackageManager；回到前台清缓存重查 */
+    private var lspChecked = false
+    private var lspPkgCache: String? = null
+
+    private fun lspCached(): String? {
+        if (!lspChecked) {
+            lspPkgCache = lsposedPackage()
+            lspChecked = true
+        }
+        return lspPkgCache
+    }
+
+    /**
+     * 模块运行状态（正常 / 待接入 / 未检测到 LSPosed），显示在 Root 注入卡片里：
+     *  - 正常：LSPosed 模块已在某个目标应用进程接入卫星镜像（发过 HELLO），isMock 隐藏与卫星同步真实生效；
+     *  - 待接入：装了 LSPosed 管理器，但还没有目标应用被注入（多半是升级模块后没重启目标应用，或没勾作用域）；
+     *  - 未检测到：没有 LSPosed 管理器，仅 Root 注入生效。
+     */
+    private fun renderModuleState(modState: android.widget.TextView?, lsp: String?) {
+        if (modState == null) return
+        val pkgs = try { SatMirrorServer.modulePackages() } catch (_: Throwable) { emptyList() }
+        when {
+            pkgs.isNotEmpty() -> {
+                val list = pkgs.distinct().joinToString("、") { if (it == packageName) "GNSS Link 自身" else it }
+                modState.text = "模块状态：正常 · 已接入 ${pkgs.distinct().size} 个进程（$list）；isMock 隐藏与卫星数据同步已生效"
+                modState.setTextColor(ContextCompat.getColor(this, R.color.ok))
+            }
+            lsp != null -> {
+                modState.text = "模块状态：待接入 · 已检测到 LSPosed 管理器，但没有目标应用接入。请在 LSPosed 启用「GNSS Link」并勾选地图 / 导航 / GPS Test，然后强行停止并重新打开该应用（升级模块后必须重启目标应用才会加载新模块）。"
+                modState.setTextColor(ContextCompat.getColor(this, R.color.warn))
+            }
+            else -> {
+                modState.text = "模块状态：未检测到 LSPosed · 当前只有 Root 注入生效（安装 LSPosed 并启用本模块后，可隐藏 isMock 并同步卫星数据）"
+                modState.setTextColor(ContextCompat.getColor(this, R.color.text_secondary))
             }
         }
     }

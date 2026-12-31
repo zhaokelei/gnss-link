@@ -34,7 +34,7 @@ object SatMask {
 
     private const val TAG = "GnssLinkSatMask"
     private const val PORT = 47811
-    private const val RECONNECT_DELAY_MS = 3000L
+    private const val RECONNECT_DELAY_MS = 1500L
 
     private class Sat(
         val svid: Int,
@@ -53,7 +53,8 @@ object SatMask {
 
     private val callbacks = CopyOnWriteArrayList<RegisteredCallback>()
 
-    private val mainHandler = Handler(Looper.getMainLooper())
+    /** 延迟创建主线程 Handler：避免个别进程在 handleLoadPackage 早期 Looper 尚未就绪导致类初始化失败 */
+    private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
 
     /** 空壳 GnssStatus 实例（Unsafe.allocateInstance，不跑构造器；所有 getter 已被我们 hook） */
     @Volatile
@@ -62,20 +63,32 @@ object SatMask {
     @Volatile
     private var started = false
 
-    fun install(pkg: String, cl: ClassLoader) {
+    /**
+     * @param hooks true=完整安装（hook GnssStatus / LocationManager，用于地图、GPS Test 等目标应用）；
+     *              false=只启动卫星镜像探针（用于 GNSS Link 自身进程：不 hook 自身位置回调，
+     *                    仅向卫星镜像发 HELLO，让接收端立刻知道 LSPosed 模块已加载生效）
+     */
+    fun install(pkg: String, cl: ClassLoader, hooks: Boolean = true) {
         if (started) return
         started = true
-        try {
-            hookGnssStatus(cl)
-        } catch (t: Throwable) {
-            XposedBridge.log("$TAG: hookGnssStatus failed in $pkg: ${t.message}")
+        if (hooks) {
+            try {
+                hookGnssStatus(cl)
+            } catch (t: Throwable) {
+                XposedBridge.log("$TAG: hookGnssStatus failed in $pkg: ${t.message}")
+            }
+            try {
+                hookLocationManager(cl)
+            } catch (t: Throwable) {
+                XposedBridge.log("$TAG: hookLocationManager failed in $pkg: ${t.message}")
+            }
         }
+        // 卫星数据源与「模块在线」上报：即使两个 hook 都失败也要启动，保证 GNSS Link 能判定模块已接入
         try {
-            hookLocationManager(cl)
+            startFeed(pkg)
         } catch (t: Throwable) {
-            XposedBridge.log("$TAG: hookLocationManager failed in $pkg: ${t.message}")
+            XposedBridge.log("$TAG: startFeed failed in $pkg: ${t.message}")
         }
-        startFeed(pkg)
     }
 
     // ---------------------------------------------------------------- GnssStatus getter hooks
@@ -273,7 +286,15 @@ object SatMask {
                     val r = BufferedReader(InputStreamReader(s.inputStream))
                     while (true) {
                         val line = r.readLine() ?: break
-                        if (line.contains("\"SAT\"")) handleSatLine(line)
+                        if (line.contains("\"SAT_CLEAR\"")) {
+                            // 接收端停止接收：清空卫星数据，目标 App 恢复系统原始行为
+                            if (sats.isNotEmpty()) {
+                                sats = emptyList()
+                                dispatchAll()
+                            }
+                        } else if (line.contains("\"SAT\"")) {
+                            handleSatLine(line)
+                        }
                     }
                 } catch (_: Throwable) {
                 } finally {

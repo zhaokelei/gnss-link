@@ -38,8 +38,17 @@ class MockHideHook : IXposedHookLoadPackage {
 
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
         val pkg = lpparam.packageName ?: return
-        // 不对自身生效：本应用要用 isMock 做注入校验
-        if (pkg == SELF_PACKAGE) return
+        // 自身进程：不 hook 位置/设置（保留自家 isMock 回读校验），
+        // 但启动卫星镜像探针，让 GNSS Link 立刻知道「LSPosed 模块已在本进程加载生效」，
+        // 这样只启用模块、还没打开地图/GPS Test 时也能显示模块正常与 Root + 模块注入
+        if (pkg == SELF_PACKAGE) {
+            try {
+                SatMask.install(pkg, lpparam.classLoader, hooks = false)
+            } catch (t: Throwable) {
+                log("sat probe failed in $pkg: ${t.javaClass.simpleName}: ${t.message}")
+            }
+            return
+        }
         try {
             hookLocation(pkg)
         } catch (t: Throwable) {

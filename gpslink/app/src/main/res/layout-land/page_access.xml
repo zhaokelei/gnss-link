@@ -128,6 +128,7 @@
                 </LinearLayout>
                 <TextView android:id="@+id/root_boundary" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="边界说明：Root 可免开发者选项自动授权模拟位置、关闭融合定位并加入电池白名单；注入走的仍是系统测试位置通道，Android 会强制标记 isMock=true，root 本身无法抹除，要完全伪装成硬件 GPS 需 LSPosed 等系统层 hook（本应用已内置 LSPosed 模块，见下方说明）。" />
                 <TextView android:id="@+id/root_lsposed_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="本应用同时是 LSPosed 模块：设备装有 LSPosed 时，在 LSPosed 管理器中启用「GNSS Link」并勾选需要伪装的导航/地图/GPS Test App（作用域，只勾需要的即可，不建议全选），即可隐藏 isMock 标记并把真实卫星数据同步给它们，让它们把注入位置当成真实 GPS 并显示卫星。" />
+                <TextView android:id="@+id/root_module_state" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="模块状态：检测中…" />
             </LinearLayout>
         </LinearLayout>
     </ScrollView>
