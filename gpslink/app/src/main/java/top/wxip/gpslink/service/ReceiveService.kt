@@ -38,6 +38,7 @@ import top.wxip.gpslink.core.Role
 import top.wxip.gpslink.core.SatMirrorServer
 import top.wxip.gpslink.core.SatStats
 import top.wxip.gpslink.core.SatWire
+import top.wxip.gpslink.core.SelfTestRoute
 import top.wxip.gpslink.core.SelfTestSats
 import top.wxip.gpslink.core.TelemetryLog
 import top.wxip.gpslink.core.TrackRecorder
@@ -79,6 +80,7 @@ class ReceiveService : Service() {
         const val ACTION_PLAY = "top.wxip.gpslink.action.PLAY_TRACK"
         const val ACTION_FIXED = "top.wxip.gpslink.action.FIXED_POINT"
         const val ACTION_SELFTEST = "top.wxip.gpslink.action.ROOT_SELFTEST"
+        const val ACTION_MOVE = "top.wxip.gpslink.action.SIMULATE_MOVE"
         const val ACTION_CLEAR_FIXED = "top.wxip.gpslink.action.CLEAR_FIXED_POINT"
         const val EXTRA_PORT = "port"
         const val EXTRA_SID = "sid"
@@ -88,6 +90,7 @@ class ReceiveService : Service() {
         const val EXTRA_TRACK = "track_path"
         const val EXTRA_FIXED_KEY = "fixed_key"
         const val EXTRA_SELFTEST_MODE = "selftest_mode"
+        const val EXTRA_ROUTE_KEY = "route_key"
         const val EXTRA_HOST = "host"
         const val EXTRA_PROFILE = "profile"
 
@@ -130,6 +133,21 @@ class ReceiveService : Service() {
                 action = ACTION_SELFTEST
                 putExtra(EXTRA_FIXED_KEY, key)
                 putExtra(EXTRA_SELFTEST_MODE, if (module) "module" else "root")
+            }
+            ContextCompat.startForegroundService(ctx, i)
+        }
+
+        /**
+         * 自检「模拟移动」：沿真实道路环线（40km/h）持续循环行驶。
+         *
+         * @param routeKey SelfTestRoute 的路线 key（sh_loop / bj_loop / gz_loop）
+         * @param mode null=普通注入自检；"root"=单 Root 自检；"module"=Root + 模块自检（同时推模拟卫星）
+         */
+        fun simulateMove(ctx: Context, routeKey: String, mode: String?) {
+            val i = Intent(ctx, ReceiveService::class.java).apply {
+                action = ACTION_MOVE
+                putExtra(EXTRA_ROUTE_KEY, routeKey)
+                if (mode != null) putExtra(EXTRA_SELFTEST_MODE, mode)
             }
             ContextCompat.startForegroundService(ctx, i)
         }
@@ -419,6 +437,16 @@ class ReceiveService : Service() {
             if (!guardLocation()) return START_NOT_STICKY
             if (!startAsForeground()) return START_NOT_STICKY
             startFixed(intent.getStringExtra(EXTRA_FIXED_KEY).orEmpty())
+            return START_NOT_STICKY
+        }
+
+        if (intent?.action == ACTION_MOVE) {
+            if (!guardLocation()) return START_NOT_STICKY
+            if (!startAsForeground()) return START_NOT_STICKY
+            startMoveSimulation(
+                intent.getStringExtra(EXTRA_ROUTE_KEY).orEmpty(),
+                intent.getStringExtra(EXTRA_SELFTEST_MODE)
+            )
             return START_NOT_STICKY
         }
 
@@ -928,6 +956,161 @@ class ReceiveService : Service() {
                     )
                 }
                 handler.postDelayed(this, injectIntervalMs.toLong())
+            }
+        }
+        fixedTicker = step
+        handler.postDelayed(step, 50)
+    }
+
+    /**
+     * 自检「模拟移动」：沿真实道路环线按 40km/h 循环行驶，用于验证：
+     *  - 导航 / 地图软件能看到蓝点沿道路移动并在路口左转、右转（配合正常导航）；
+     *  - Root 模式屏蔽设备自带 GPS；Root + 模块模式同时把 10 颗显眼模拟卫星推给模块（GPS Test 可见）。
+     */
+    private fun startMoveSimulation(routeKey: String, mode: String?) {
+        val route = SelfTestRoute.find(routeKey)
+        if (route == null) {
+            LinkBus.log("未知的模拟移动路线：$routeKey")
+            if (!running) {
+                LinkBus.update { it.copy(running = false, role = Role.NONE) }
+                stopSelf()
+            }
+            return
+        }
+        val testMode = if (mode == "root" || mode == "module") mode else null
+        try {
+            prepareEngine(if (testMode != null) InjectionProfile.FUSED_PRIORITY else InjectionProfiles.load(this))
+        } catch (t: Throwable) {
+            LinkBus.log(t.message ?: "模拟位置初始化失败")
+            if (!running) {
+                LinkBus.update { it.copy(running = false, role = Role.NONE) }
+                stopSelf()
+            }
+            return
+        }
+
+        // 用一个虚拟固定点承载状态：fixedPlace 非空，stopAll / clearFixed 会正确停止模拟移动
+        val uiPlace = PresetPlace(
+            route.key, "模拟移动", route.name,
+            route.points.first().lat, route.points.first().lon
+        )
+        fixedTicker?.let { handler.removeCallbacks(it) }
+        fixedPlace = uiPlace
+
+        val prevMode = selfTestMode
+        selfTestMode = testMode
+        if (testMode != prevMode) {
+            satStats = if (testMode == "module") SelfTestSats.stats() else SatStats.EMPTY
+            if (testMode == "module") {
+                try {
+                    SatMirrorServer.start { pkg ->
+                        val who = if (pkg == packageName) "GNSS Link 自身进程" else pkg
+                        LinkBus.log("LSPosed 模块已接入：$who（isMock 隐藏与卫星数据同步已生效）")
+                    }
+                } catch (_: Throwable) {
+                }
+            } else {
+                try {
+                    SatMirrorServer.clearSatellites()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        if (testMode != null) {
+            // Root 模式：补授权 + 强制屏蔽系统融合定位（自带 GPS 的接收端不让真实定位把蓝点拉回）
+            thread {
+                try {
+                    RootOps.grantMockLocation(packageName, 3000L)
+                    when (engine.disableFusedLocationViaRoot()) {
+                        true -> LinkBus.log("自检：已屏蔽系统融合定位（location_mode=1，仅 GPS/传感器）")
+                        false -> LinkBus.log("自检：关闭系统融合定位被拒绝（${RootHelper.lastError ?: "退出码非 0"}）")
+                        null -> LinkBus.log("自检：Root 不可用，未能关闭系统融合定位")
+                    }
+                } catch (t: Throwable) {
+                    LinkBus.log("自检：root 配置异常 ${t.message}")
+                }
+            }
+        }
+
+        if (!running) {
+            running = true
+            startedAt = System.currentTimeMillis()
+            acquireWakeLock()
+        }
+        val paused = socket != null || bt != null
+        if (paused) resetReceiveStats()
+        val senderActive = LinkBus.status.role == Role.SENDER && LinkBus.status.running
+        val loc = java.util.Locale.US
+        val first = route.points.first()
+        LinkBus.update {
+            if (senderActive) it.copy(
+                lat = first.lat, lon = first.lon, accuracy = 5f,
+                fixedName = route.name, fixedOverride = false, lossPercent = 0f
+            ) else it.copy(
+                running = true, role = Role.RECEIVER,
+                peer = route.name, online = true,
+                lat = first.lat, lon = first.lon, accuracy = 5f,
+                fixedName = route.name, fixedOverride = paused,
+                lossPercent = 0f
+            )
+        }
+        val modeLabel = when (testMode) {
+            "root" -> "单 Root 注入"
+            "module" -> "Root + 模块注入"
+            else -> "普通注入"
+        }
+        LinkBus.log(
+            "模拟移动自检（$modeLabel）：${route.name} · 全程 %.0f 米 · %.1f km/h · 一圈约 %.0f 秒".format(
+                loc, route.totalMeters, route.speedMps * 3.6, route.totalMeters / route.speedMps
+            )
+        )
+        LinkBus.log("路线说明：${route.desc}；打开地图 / 导航可看到蓝点沿道路持续行驶（直行、左转、右转）")
+        if (testMode == "module") {
+            LinkBus.log(
+                "自检模拟卫星：${SelfTestSats.COUNT} 颗全为 GPS（ID 1~${SelfTestSats.COUNT}），C/N0 全为 88.0，全部参与定位；GPS Test 可见"
+            )
+        }
+        updateNotification("模拟移动自检中 · ${route.name}")
+        if (socket == null && bt == null) startVerifyTicker()
+
+        val startedElapsed = SystemClock.elapsedRealtime()
+        val stepIntervalMs = injectIntervalMs.coerceIn(100, 1000).toLong()
+        val step = object : Runnable {
+            override fun run() {
+                if (!running || fixedPlace !== uiPlace) return
+                val elapsedSec = (SystemClock.elapsedRealtime() - startedElapsed) / 1000.0
+                val fix = SelfTestRoute.sample(route, elapsedSec * route.speedMps)
+                val frame = LocationFrame(
+                    lat = fix.lat,
+                    lon = fix.lon,
+                    altitude = 30.0,
+                    accuracy = 5f,
+                    speed = route.speedMps.toFloat(),
+                    bearing = fix.bearing.toFloat(),
+                    verticalAccuracy = 5f,
+                    speedAccuracy = 0.8f,
+                    bearingAccuracy = 10f,
+                    timeMs = System.currentTimeMillis(),
+                    srcAgeMs = 0L
+                )
+                lastFrame = frame
+                lastFrameElapsed = SystemClock.elapsedRealtime()
+                if (testMode == "module") {
+                    try {
+                        SatMirrorServer.publish(SelfTestSats.encoded(sid))
+                    } catch (_: Throwable) {
+                    }
+                }
+                injectNow(frame)
+                LinkBus.update {
+                    it.copy(
+                        lat = fix.lat, lon = fix.lon,
+                        accuracy = 5f, altitude = 30.0,
+                        speed = route.speedMps.toFloat(), bearing = fix.bearing.toFloat(),
+                        fixCount = it.fixCount + 1, fixAgeMs = 0L
+                    )
+                }
+                handler.postDelayed(this, stepIntervalMs)
             }
         }
         fixedTicker = step
@@ -1446,7 +1629,7 @@ class ReceiveService : Service() {
         InjectSource.label(
             rootEnabled = Prefs.loadRootEnabled(this),
             rootGranted = RootHelper.isGranted(),
-            moduleActive = SatMirrorServer.hasModuleClient()
+            moduleActive = SatMirrorServer.isModuleOnline()
         )
 
     /** 注入来源发生变化（如模块中途接入 / 断开）时写一条日志，便于确认当前是哪种注入在生效 */

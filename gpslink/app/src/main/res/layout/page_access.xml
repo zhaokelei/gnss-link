@@ -44,6 +44,7 @@
             </LinearLayout>
             <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="点一个地点即开始持续注入，按钮变为「注入中」；此时的接收会暂停，发送端数据不参与注入。再点一次取消注入，恢复接收共享端坐标。" />
             <LinearLayout android:id="@+id/preset_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:orientation="vertical" />
+            <android.widget.Button android:id="@+id/btn_move_normal" style="@style/GnssBtn" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="10dp" android:text="模拟移动（普通注入 · 上海环线 40km/h）" />
             <TextView android:id="@+id/preset_state" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/brand" />
             <TextView android:id="@+id/preset_verify_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="如何判断模拟位置是否成功：\n1. 用导航软件看蓝点，与注入坐标一致即为成功；\n2. 也可对照「连接」页显示的坐标，两者相差应在几米内；\n3. 若蓝点仍在你自己所在位置，说明本机 GPS 还在生效，需要确认「选择模拟位置信息应用」已选中本应用。" />
         </LinearLayout>
@@ -115,7 +116,11 @@
                 <android.widget.Button android:id="@+id/btn_selftest_root" style="@style/GnssBtn" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_weight="1" android:text="单 Root 自检（北京）" />
                 <android.widget.Button android:id="@+id/btn_selftest_module" style="@style/GnssBtn" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_marginLeft="8dp" android:layout_weight="1" android:text="Root+模块自检（广州）" />
             </LinearLayout>
-            <TextView android:id="@+id/root_selftest_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="自检说明：单 Root 自检注入北京天安门（仅验证 Root 注入通道）；Root + 模块自检注入广州塔、屏蔽设备自带 GPS / 融合定位并模拟 10 颗 GPS 卫星（ID 1~10、C/N0 全为 88.0）——在 GPS Test 看到 10 行全是 88.0 且位置为广州塔，即读到自检数据。自检中可点主按钮「停止接收」结束。" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:orientation="horizontal">
+                <android.widget.Button android:id="@+id/btn_move_root" style="@style/GnssBtn" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_weight="1" android:text="单 Root 模拟移动（北京）" />
+                <android.widget.Button android:id="@+id/btn_move_module" style="@style/GnssBtn" android:layout_width="0dp" android:layout_height="@dimen/touch_min" android:layout_marginLeft="8dp" android:layout_weight="1" android:text="Root+模块模拟移动（广州）" />
+            </LinearLayout>
+            <TextView android:id="@+id/root_selftest_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="自检说明：单 Root 自检注入北京天安门（仅验证 Root 注入通道）；Root + 模块自检注入广州塔、屏蔽设备自带 GPS / 融合定位并模拟 10 颗 GPS 卫星（ID 1~10、C/N0 全为 88.0）——在 GPS Test 看到 10 行全是 88.0 且位置为广州塔，即读到自检数据。下方「模拟移动」按钮沿真实道路环线 40 km/h 循环行驶（含直行 / 左转 / 右转），导航软件可看到蓝点沿路移动并正常导航；自检中可点主按钮「停止接收」结束。" />
             <LinearLayout style="@style/GnssSectionRow" android:layout_marginTop="10dp">
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="启用 Root 注入" android:textColor="@color/text_primary" android:textSize="14sp" />

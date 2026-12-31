@@ -36,6 +36,9 @@ object SatMask {
     private const val PORT = 47811
     private const val RECONNECT_DELAY_MS = 1500L
 
+    /** 镜像断开后保留最后一次卫星数据的时长（毫秒），避免短暂重连期间闪回真实 GPS 卫星 */
+    private const val STALE_MS = 12_000L
+
     private class Sat(
         val svid: Int,
         val constellation: Int,
@@ -52,6 +55,16 @@ object SatMask {
     private var sats: List<Sat> = emptyList()
 
     private val callbacks = CopyOnWriteArrayList<RegisteredCallback>()
+
+    /** 只清一次：镜头/进程切换时记录已经挂过拦截 hook 的回调类，避免重复 hook */
+    private val hookedCbClasses = HashSet<String>()
+
+    /** 标记「这次 onSatelliteStatusChanged 是模块主动派发的假数据」，此时不拦截 */
+    private val dispatching = ThreadLocal<Boolean>()
+
+    /** 最近一次收到卫星快照的时刻（ms） */
+    @Volatile
+    private var lastSatDataAt = 0L
 
     /** 延迟创建主线程 Handler：避免个别进程在 handleLoadPackage 早期 Looper 尚未就绪导致类初始化失败 */
     private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
@@ -241,8 +254,38 @@ object SatMask {
     private fun addCallback(c: RegisteredCallback) {
         callbacks.removeAll { it.callback === c.callback }
         callbacks.add(c)
+        // 拦截系统真实卫星回调：有模拟卫星数据期间，系统发来的 onSatelliteStatusChanged 一律吞掉，
+        // 避免 GPS Test 等在一秒真卫星、一秒注入卫星之间来回切换
+        hookCallbackClass(c.callback)
         // 注册时已有卫星数据就立即回调一次，GPS Test 打开就能看到
         dispatchTo(c)
+    }
+
+    /** hook 目标 App 回调实现类的 onSatelliteStatusChanged：模块有模拟卫星数据时屏蔽系统真实回调 */
+    private fun hookCallbackClass(callback: Any) {
+        try {
+            val cls = callback.javaClass
+            synchronized(hookedCbClasses) {
+                if (!hookedCbClasses.add(cls.name)) return
+            }
+            var m: Method? = null
+            var cur: Class<*>? = cls
+            while (cur != null && m == null) {
+                m = cur.declaredMethods.firstOrNull {
+                    it.name == "onSatelliteStatusChanged" && it.parameterTypes.size == 1
+                }
+                cur = cur.superclass
+            }
+            val target = m ?: return
+            XposedBridge.hookMethod(target, object : XC_MethodHook() {
+                override fun beforeHookedMethod(param: XC_MethodHook.MethodHookParam) {
+                    if (dispatching.get() == true) return
+                    if (sats.isNotEmpty()) param.setResult(null)
+                }
+            })
+        } catch (t: Throwable) {
+            XposedBridge.log("$TAG: hookCallbackClass failed: ${t.message}")
+        }
     }
 
     // ---------------------------------------------------------------- 卫星数据分发
@@ -256,9 +299,13 @@ object SatMask {
         val st = fakeStatus ?: return
         if (sats.isEmpty()) return
         val r = Runnable {
+            val prev = dispatching.get()
+            dispatching.set(true)
             try {
                 XposedHelpers.callMethod(c.callback, "onSatelliteStatusChanged", st)
             } catch (_: Throwable) {
+            } finally {
+                dispatching.set(prev)
             }
         }
         try {
@@ -296,15 +343,23 @@ object SatMask {
                             handleSatLine(line)
                         }
                     }
-                } catch (_: Throwable) {
+                } catch (t: Throwable) {
+                    // 连接被拒（GNSS Link 未开接收）是常态不刷日志；其它异常记下来方便排查
+                    if (t !is java.net.ConnectException) {
+                        XposedBridge.log("$TAG: feed error ${t.javaClass.simpleName}: ${t.message}")
+                    }
                 } finally {
                     try {
                         s?.close()
                     } catch (_: Throwable) {
                     }
                 }
-                // 镜像断开（接收端停止接收 / 重启）：清空卫星数据，避免目标 App 一直显示过期卫星
-                if (sats.isNotEmpty()) sats = emptyList()
+                // 断开时不要立刻清空卫星数据（否则重连的 1.5 秒里 GPS Test 会闪回真实 GPS 卫星）；
+                // 只有持续断开超过 STALE_MS 且没收到新数据，才清掉并恢复真实卫星显示
+                if (sats.isNotEmpty() && System.currentTimeMillis() - lastSatDataAt > STALE_MS) {
+                    sats = emptyList()
+                    dispatchAll()
+                }
                 try {
                     Thread.sleep(RECONNECT_DELAY_MS)
                 } catch (_: InterruptedException) {
@@ -342,7 +397,12 @@ object SatMask {
             return
         }
         sats = list
-        dispatchAll()
+        lastSatDataAt = System.currentTimeMillis()
+        try {
+            dispatchAll()
+        } catch (t: Throwable) {
+            XposedBridge.log("$TAG: dispatch failed: ${t.message}")
+        }
     }
 
     // ---------------------------------------------------------------- 工具

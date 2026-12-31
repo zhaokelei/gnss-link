@@ -42,10 +42,12 @@ class SatMirrorServerTest {
             val line = BufferedReader(InputStreamReader(s.inputStream)).readLine()
             assertTrue("模块客户端应收到 T_SAT 快照: $line", line != null && line.contains("\"SAT\""))
 
+            assertTrue("连接期间应判定模块在线", SatMirrorServer.isModuleOnline())
             s.close()
             val deadline2 = System.currentTimeMillis() + 2500
             while (SatMirrorServer.hasModuleClient() && System.currentTimeMillis() < deadline2) Thread.sleep(20)
-            assertFalse("模块断开后应清除接入状态", SatMirrorServer.hasModuleClient())
+            assertFalse("模块断开后实时接入应为空", SatMirrorServer.hasModuleClient())
+            assertTrue("断开后的宽限期内仍视为在线，避免按钮与模块状态闪断", SatMirrorServer.isModuleOnline())
         } finally {
             SatMirrorServer.stop()
         }

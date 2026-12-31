@@ -54,8 +54,38 @@ object SatMirrorServer {
     /** 当前是否有 LSPosed 模块客户端接入（已发 HELLO） */
     fun hasModuleClient(): Boolean = synchronized(lock) { clients.any { it.modulePkg != null } }
 
+    /** 模块在线宽限期（毫秒）：模块连接短暂抖动/重连时不让「模块状态」与主按钮在单 Root / Root+模块间闪动 */
+    private const val MODULE_GRACE_MS = 20_000L
+
+    @Volatile
+    private var lastModuleAt: Long = 0L
+
+    @Volatile
+    private var lastModulePkg: String = ""
+
+    /** 断开/清空时如果客户端没收到 SAT_CLEAR，下次有新客户端接入先补发一条清空指令 */
+    @Volatile
+    private var pendingClear: Boolean = false
+
     /** 已接入的模块客户端所在包名 */
     fun modulePackages(): List<String> = synchronized(lock) { clients.mapNotNull { it.modulePkg } }
+
+    /**
+     * 模块是否在线（用于界面显示与注入来源判定）：当前有模块客户端接入，
+     * 或最近 [MODULE_GRACE_MS] 内收到过模块 HELLO（避免 RFCOMM/进程抖动导致状态闪断）。
+     */
+    fun isModuleOnline(): Boolean {
+        if (hasModuleClient()) return true
+        val at = lastModuleAt
+        return at > 0L && System.currentTimeMillis() - at < MODULE_GRACE_MS
+    }
+
+    /** 在线模块的包名列表（宽限期内退回到最近一次接入的包名） */
+    fun onlineModulePackages(): List<String> {
+        val live = modulePackages()
+        if (live.isNotEmpty()) return live
+        return if (isModuleOnline() && lastModulePkg.isNotEmpty()) listOf(lastModulePkg) else emptyList()
+    }
 
     fun start(onModuleHello: (String) -> Unit) {
         synchronized(lock) {
@@ -63,6 +93,9 @@ object SatMirrorServer {
             if (running) return
             running = true
             lastPayload = null
+            lastModuleAt = 0L
+            lastModulePkg = ""
+            pendingClear = false
         }
         Thread({ acceptLoop() }, "sat-mirror").apply {
             isDaemon = true
@@ -82,6 +115,9 @@ object SatMirrorServer {
             }
             server = null
             lastPayload = null
+            lastModuleAt = 0L
+            lastModulePkg = ""
+            pendingClear = false
         }
         for (c in list) {
             try {
@@ -101,10 +137,21 @@ object SatMirrorServer {
         lastPayload = null
         synchronized(lock) {
             val dead = ArrayList<Client>()
+            var delivered = false
             for (c in clients) {
-                if (!writeLine(c, clear)) dead.add(c)
+                if (!writeLine(c, clear)) {
+                    dead.add(c)
+                } else if (c.modulePkg != null) {
+                    delivered = true
+                }
             }
             for (c in dead) removeLocked(c)
+            // 没有模块客户端收到清空指令就记下来，等下一个模块客户端接上时补发，避免它一直显示过期卫星
+            pendingClear = !delivered
+            if (!delivered) {
+                lastModuleAt = 0L
+                lastModulePkg = ""
+            }
         }
     }
 
@@ -112,6 +159,7 @@ object SatMirrorServer {
     fun publish(jsonLine: String) {
         if (!running) return
         lastPayload = jsonLine
+        pendingClear = false
         synchronized(lock) {
             if (clients.isEmpty()) return
             val dead = ArrayList<Client>()
@@ -173,8 +221,13 @@ object SatMirrorServer {
         }
         val c = Client(s, out)
         synchronized(lock) { clients.add(c) }
-        // 新接入先补发最近一帧卫星快照（模块一连接就能显示，不用等发送端下一次同步）
-        lastPayload?.let { writeLine(c, it) }
+        // 之前清空时没有模块在线的话，先让新接入的客户端清掉过期卫星；否则补发最近一帧卫星快照
+        if (pendingClear) {
+            pendingClear = false
+            writeLine(c, "{\"t\":\"SAT_CLEAR\"}")
+        } else {
+            lastPayload?.let { writeLine(c, it) }
+        }
         Thread({
             try {
                 val r = BufferedReader(InputStreamReader(s.inputStream))
@@ -188,6 +241,8 @@ object SatMirrorServer {
                         }
                         if (pkg.isNotBlank()) {
                             c.modulePkg = pkg
+                            lastModuleAt = System.currentTimeMillis()
+                            lastModulePkg = pkg
                             val cb = synchronized(lock) { onModuleHello }
                             try {
                                 cb?.invoke(pkg)

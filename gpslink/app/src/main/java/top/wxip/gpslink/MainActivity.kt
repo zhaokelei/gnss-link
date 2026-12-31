@@ -646,6 +646,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<Button>(R.id.btn_root)?.setOnClickListener { onRootClick() }
         findViewById<Button>(R.id.btn_selftest_root)?.setOnClickListener { startRootSelfTest(module = false) }
         findViewById<Button>(R.id.btn_selftest_module)?.setOnClickListener { startRootSelfTest(module = true) }
+        findViewById<Button>(R.id.btn_move_normal)?.setOnClickListener { startMoveSelfTest("normal") }
+        findViewById<Button>(R.id.btn_move_root)?.setOnClickListener { startMoveSelfTest("root") }
+        findViewById<Button>(R.id.btn_move_module)?.setOnClickListener { startMoveSelfTest("module") }
         findViewById<SwitchCompat>(R.id.root_enabled)?.setOnCheckedChangeListener { _, on ->
             if (!uiBinding) act("root-enabled", JSONObject().put("enabled", on))
         }
@@ -885,7 +888,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                         "RECEIVER",
                         Prefs.loadRootEnabled(context),
                         RootHelper.isGranted(),
-                        SatMirrorServer.hasModuleClient()
+                        SatMirrorServer.isModuleOnline()
                     )
                 } else "停止共享"
                 isEnabled = true
@@ -4262,7 +4265,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             toast("请先完成 Root 授权并打开「启用 Root 注入」")
             return
         }
-        if (module && !SatMirrorServer.hasModuleClient()) {
+        if (module && !SatMirrorServer.isModuleOnline()) {
             toast("模块未接入：请在 LSPosed 启用「GNSS Link」并勾选 GPS Test 等目标应用，然后强行停止并重开目标应用")
             return
         }
@@ -4279,6 +4282,60 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             } else {
                 toast("$label：北京 · ${place.name}（${place.coordText}）\n打开地图应蓝点落在此处")
             }
+        } catch (t: Throwable) {
+            toast("$label 启动失败：${t.message}")
+        }
+    }
+
+    /**
+     * 自检「模拟移动」按钮（普通 / 单 Root / Root + 模块 各一个）：
+     * 沿真实道路环线按 40 km/h 循环行驶（数据来自 OSRM 真实路网，包含直行、左转、右转）：
+     *  - 普通注入 → 上海 · 人民广场—河南路—延安东路环线（3.7 km）；
+     *  - 单 Root 注入 → 北京 · 东单—王府井—建国门环线（6.0 km）；
+     *  - Root + 模块注入 → 广州 · 广州塔—猎德大桥—花城大道环线（7.8 km），并模拟 10 颗 GPS 卫星。
+     * 导航软件里能看到蓝点沿道路持续移动并在路口转向；点主按钮「停止接收」结束。
+     */
+    private fun startMoveSelfTest(kind: String) {
+        startSatMirror()
+        val module = kind == "module"
+        val root = kind == "root" || module
+        if (root) {
+            if (!RootHelper.isGranted() || !Prefs.loadRootEnabled(this)) {
+                toast("请先完成 Root 授权并打开「启用 Root 注入」")
+                return
+            }
+            if (module && !SatMirrorServer.isModuleOnline()) {
+                toast("模块未接入：请在 LSPosed 启用「GNSS Link」并勾选 GPS Test 等目标应用，然后强行停止并重开目标应用")
+                return
+            }
+        }
+        if (!mockAccessOk()) {
+            publishChecks()
+            toast("模拟移动需要模拟位置授权：${engine.describe().steps}")
+            return
+        }
+        val route = when (kind) {
+            "root" -> SelfTestRoute.beijingLoop
+            "module" -> SelfTestRoute.guangzhouLoop
+            else -> SelfTestRoute.shanghaiLoop
+        }
+        val mode = when (kind) {
+            "root" -> "root"
+            "module" -> "module"
+            else -> null
+        }
+        val label = when (kind) {
+            "root" -> "单 Root 模拟移动"
+            "module" -> "Root + 模块模拟移动"
+            else -> "普通注入模拟移动"
+        }
+        try {
+            ReceiveService.simulateMove(this, route.key, mode)
+            toast(
+                "$label：${route.name}\n沿道路 %.1f km/h 循环行驶（含直行/左转/右转），打开导航 / 地图查看".format(
+                    java.util.Locale.US, route.speedMps * 3.6
+                )
+            )
         } catch (t: Throwable) {
             toast("$label 启动失败：${t.message}")
         }
@@ -4441,7 +4498,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
      */
     private fun renderModuleState(modState: android.widget.TextView?, lsp: String?) {
         if (modState == null) return
-        val pkgs = try { SatMirrorServer.modulePackages() } catch (_: Throwable) { emptyList() }
+        val pkgs = try { SatMirrorServer.onlineModulePackages() } catch (_: Throwable) { emptyList() }
         when {
             pkgs.isNotEmpty() -> {
                 val list = pkgs.distinct().joinToString("、") { if (it == packageName) "GNSS Link 自身" else it }
