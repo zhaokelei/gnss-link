@@ -11,8 +11,8 @@ android {
         applicationId = "top.wxip.gpslink"
         minSdk = 19
         targetSdk = 34
-        versionCode = 46
-        versionName = "1.4.8"
+        versionCode = 47
+        versionName = "1.5.0"
         // API 19/20 不会自动分包，appcompat+material 方法数可能超 64K，必须开启并走 legacy multidex
         multiDexEnabled = true
         // minSdk<21 时 AGP 会尝试把矢量图转 PNG，遇到 @color 引用会失败；
@@ -91,6 +91,9 @@ dependencies {
     // Shizuku：拿到 shell 权限后可关闭系统融合定位（location_mode=1）
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
+    // Xposed API 82（仅编译期）：本应用同时是 LSPosed 模块（xposed/MockHideHook.kt），
+    // 运行时由 LSPosed 框架提供这些类，所以只 compileOnly、不打包进 APK
+    compileOnly(files("libs/api-82.jar"))
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.11.1")
 }

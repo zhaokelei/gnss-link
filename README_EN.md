@@ -15,7 +15,7 @@ Phone A (has GPS)            Wi-Fi / Hotspot            Phone B (no GPS needed)
 
 <p align="right"><a href="./README.md">🇨🇳 中文版</a></p>
 
-## Current Version 1.4.8
+## Current Version 1.5.0
 
 Android 4.4 (API 19) and above. Main capabilities:
 
@@ -25,6 +25,8 @@ Android 4.4 (API 19) and above. Main capabilities:
 - **Bounded prediction & link-loss bridging**: extrapolate up to 1.5s, reject jumps >150m while moving, hold last position for 5s with continued injection; toggles in Settings.
 - **5 injection profiles + device-adaptive Auto**: Auto / GPS-only / Standard GNSS / No-GPS tablet / Fused-priority; Auto detects vendor/ROM/GPS framework (e.g. vivo/iQOO -> GPS-only, no-GPS hardware -> No-GPS tablet profile).
 - **Permissions**: requests location permission proactively on first launch; safe to browse when denied (guidance banner + checklist); collapsible "Before you start" checklist that auto-collapses when all checks pass; role switching locked while running.
+- **Root injection (receiver, optional)**: on rooted devices, grant root to the app from the "Root injection" card on the Access page; root then grants the mock-location permission automatically (AppOps on Android 6+, system switch on 4.4–5.1) so no manual selection in Developer options is needed (useful on head units with Developer options removed, and works on Android 4.4 where Shizuku is unavailable), adds the app to the battery whitelist and active standby bucket, and optionally disables fused location (`location_mode=1`, restored on stop). Injection still uses the system test-provider channel, which Android always marks `isMock=true`; root alone cannot erase that flag.
+- **Built-in LSPosed module (same APK)**: when LSPosed is installed, enable "GNSS Link" in the LSPosed manager and tick the map/navigation apps you want to spoof (recommended scope pre-fills Amap, Baidu, Tencent, Google and Sogou Maps). After force-stopping the target app, `Location.isMock()` / `isFromMockProvider()` return false, the `mockLocation` extra is stripped from `getExtras()`, and `mock_location` settings reads return 0, so maps treat the injected position as real GPS.
 - **Shizuku enhancement switches**: master switch, startup auto-boost (battery whitelist + active standby bucket + mock-location grant + disable WLAN/BT scans with restore on stop), disable system fused location (auto restore), Shell fallback repair when injection repeatedly fails. Status badge distinguishes installed-but-service-stopped.
 - **Environment diagnostics**: 17+ checks + dynamic write self-test, copy/export `.txt` share, optional verbose log (15-minute limit).
 - **Device Navigation Deep Test** (`DeepTestActivity`): standalone screen with 11-step progress & cancel, summary card (native GPS / dynamic fused / mock grant / Shizuku), 4-strategy x 6-step dynamic trajectory comparison, one-tap apply recommended profile, and an **11-section full text report** (device & ROM, PackageManager features, provider slots, permissions & keep-alive, per-slot write tests, GNSS hardware traces, sensors & IMU, installed map apps, live fixes & satellites, dynamic multi-strategy results, Shizuku & vendor advice).

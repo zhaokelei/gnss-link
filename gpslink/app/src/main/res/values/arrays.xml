@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- LSPosed 推荐作用域（仅预填，用户可在 LSPosed 管理器里增删）：常见导航 / 地图 App -->
+    <string-array name="xposed_scope">
+        <item>com.autonavi.minimap</item>
+        <item>com.baidu.BaiduMap</item>
+        <item>com.tencent.map</item>
+        <item>com.google.android.apps.maps</item>
+        <item>com.sogou.map.android.maps</item>
+    </string-array>
+</resources>

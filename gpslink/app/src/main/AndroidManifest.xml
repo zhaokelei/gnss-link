@@ -90,6 +90,21 @@
         android:theme="@style/Theme.GpsLink"
         tools:targetApi="34">
 
+        <!-- LSPosed / Xposed 模块：把模拟位置的 isMock 标记隐藏掉，让地图/导航 App 把注入位置当成真实 GPS。
+             运行时这些 de.robv.android.xposed.* 类由 LSPosed 框架提供，APK 只做 compileOnly 编译，不打包进 dex。 -->
+        <meta-data
+            android:name="xposedmodule"
+            android:value="true" />
+        <meta-data
+            android:name="xposeddescription"
+            android:value="GNSS Link：隐藏模拟位置 isMock 标记，让导航/地图 App 把注入位置当成真实 GPS（在 LSPosed 中启用并勾选作用域）" />
+        <meta-data
+            android:name="xposedminversion"
+            android:value="93" />
+        <meta-data
+            android:name="xposedscope"
+            android:resource="@array/xposed_scope" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

@@ -1,8 +1,18 @@
 GNSS Link 更新
 ====================
 
-最新版本：1.4.8
-安装包：gnss-link-1.4.8.apk
+最新版本：1.5.0
+安装包：gnss-link-1.5.0.apk
+
+## v1.5.0 — 2026-12-31
+- 新增「Root 注入」（接收端 · 可选）：授权页新增 Root 注入卡片，已 root 的接收端设备可授予本应用 root 权限（Magisk / SuperSU / KernelSU 等弹窗确认），授权后由 root 自动完成注入所需配置，不再依赖开发者选项里手动选择模拟位置应用
+  - 启用后自动用 root 写入模拟位置授权（Android 6+ 改 AppOps `android:mock_location allow`，Android 4.4–5.1 改系统开关「允许模拟位置」），兼容没有开发者选项 / 开发者选项被裁掉的车机，也兼容 Android 4.4（Shizuku 仅支持 6.0+）
+  - 启动接收时自动把本应用加入电池优化白名单并设为 active 待机分桶；接收注入失败重建 provider 时重新授予模拟位置权限
+  - 可选「关闭系统融合定位」：用 root 把 `location_mode` 设为「仅 GPS/传感器」，断掉 Wi-Fi / 基站融合定位把蓝点拉回真实位置，停止接收或关闭时恢复高精度（3）
+  - 状态徽章区分「未 Root / 待授权 / 未授权 / 已授权 / 已启用」；未授权时可一键申请并重试，启用后回到前台自动复查授权是否仍然有效
+  - 边界说明（界面内同步标注）：Root 能免开发者选项自动授权、关闭融合定位与加入电池白名单，注入仍走系统测试位置通道，Android 会强制标记 `isMock=true`，root 本身无法抹除；要完全伪装成硬件 GPS 需要 LSPosed 等系统层 hook
+- 内置 LSPosed 模块（同一 APK，需设备已装 LSPosed）：隐藏模拟位置的 isMock 标记，让导航 / 地图 App 把注入位置当成真实 GPS——在 LSPosed 管理器启用「GNSS Link」并勾选要伪装的地图 App 作用域（预填高德 / 百度 / 腾讯 / Google / 搜狗地图，可增删），强行停止目标 App 后生效；对目标进程内 `Location.isMock()`（Android 12+）与 `Location.isFromMockProvider()` 恒返回 false，`Location.getExtras()` 去掉 mockLocation 标记，`Settings.Secure` 读取 mock_location 时返回 0；不对 GNSS Link 自身生效（保留自家「系统回读 isMock」校验）；授权页 Root 卡片提示并显示是否检测到 LSPosed 管理器（点提示行可直接打开）
+- 版本号 1.5.0（versionCode 47），保持 Android 4.4.4（API 19）兼容
 
 ## v1.4.8 — 2026-12-29
 - 修复安卓端「通用蓝牙（BLE）」发送端发不出定位帧：BLE 模式误用经典蓝牙 bt.connected 判断，导致定位帧被拦截、在线状态恒离线、卫星同步与保活重发不生效；现统一按链路类型判断（BLE 看 BleClient 连接、RFCOMM 看 BtSender、UDP 看是否发现接收端），安卓向苹果/鸿蒙/安卓 BLE 接收端发送恢复正常；BLE 带宽有限，周期卫星同步在 BLE 下跳过、优先保证定位帧

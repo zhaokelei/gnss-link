@@ -491,6 +491,37 @@ class MockLocationEngine(private val context: Context) {
         return ok
     }
 
+    /**
+     * 用 Root 关掉系统融合定位（location_mode=1，仅设备/GPS）。
+     * @return null = Root 不可用/未授权；true/false = 命令执行结果
+     */
+    fun disableFusedLocationViaRoot(): Boolean? {
+        val ok = RootOps.setLocationMode(1) ?: return null
+        if (ok) fusedDisabledByUs = true
+        Log.i(TAG, "disableFusedLocation(root) -> $ok")
+        return ok
+    }
+
+    /** 用 Root 恢复高精度模式（location_mode=3） */
+    fun restoreFusedLocationViaRoot(): Boolean? {
+        val ok = RootOps.setLocationMode(3) ?: return null
+        if (ok) fusedDisabledByUs = false
+        Log.i(TAG, "restoreFusedLocation(root) -> $ok")
+        return ok
+    }
+
+    /**
+     * 恢复高精度定位：先试 Shizuku，失败或不可用再试 Root，两者都不可用返回 null。
+     * 停止接收、关闭增强时统一走这里，不管是哪条通道改过系统定位模式都能还原。
+     */
+    fun restoreFusedLocationAny(): Boolean? {
+        val a = restoreFusedLocationViaShizuku()
+        if (a == true) return true
+        val b = restoreFusedLocationViaRoot()
+        if (b == true) return true
+        return a ?: b
+    }
+
     private fun appLabel(): String = try {
         context.packageManager.getApplicationLabel(context.applicationInfo).toString()
     } catch (t: Throwable) {

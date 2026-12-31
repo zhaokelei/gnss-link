@@ -41,6 +41,8 @@ import top.wxip.gpslink.core.TrackRecorder
 import top.wxip.gpslink.mock.InjectionProfile
 import top.wxip.gpslink.mock.InjectionProfiles
 import top.wxip.gpslink.mock.MockLocationEngine
+import top.wxip.gpslink.mock.RootHelper
+import top.wxip.gpslink.mock.RootOps
 import top.wxip.gpslink.mock.ShizukuHelper
 import top.wxip.gpslink.mock.ShizukuOps
 import top.wxip.gpslink.transport.BleServer
@@ -434,11 +436,12 @@ class ReceiveService : Service() {
         if (!startAsForeground()) return START_NOT_STICKY
         // Shizuku 增强：启动时自动防冻结/关扫描/关闭融合定位（仅总开关打开且已授权时生效）
         applyShizukuOnStart()
+        applyRootOnStart()
 
         if (!running) {
             // 先把模拟位置准备好，失败就直接停，不浪费用户时间
             try {
-                engine.prepare(InjectionProfiles.load(this))
+                prepareEngine()
             } catch (t: Throwable) {
                 LinkBus.log(t.message ?: "模拟位置初始化失败")
                 LinkBus.update { it.copy(running = false, role = Role.NONE) }
@@ -450,7 +453,7 @@ class ReceiveService : Service() {
             // 正在做固定点自检（running 为真但没有任何传输通道）：
             // 用户此时点「开始接收」，要把真正的接收会话补起来，而不是当作已在运行直接返回。
             try {
-                engine.prepare(InjectionProfiles.load(this))
+                prepareEngine()
             } catch (t: Throwable) {
                 LinkBus.log(t.message ?: "模拟位置初始化失败")
                 stopSelf()
@@ -495,11 +498,45 @@ class ReceiveService : Service() {
         }
     }
 
+    /**
+     * 准备注入 provider。
+     * Root 注入启用且已授权、但模拟位置授权尚未生效时（如重装、系统重置 AppOps 后），
+     * 先用 root 自动写入 AppOps / 系统开关（最多等 3 秒），再走常规 prepare。
+     */
+    private fun prepareEngine(p: InjectionProfile = InjectionProfiles.load(this)) {
+        if (Prefs.loadRootEnabled(this) && RootHelper.isGranted() && !engine.isSelectedAsMockApp()) {
+            val ok = RootOps.grantMockLocation(packageName, 3000L)
+            LinkBus.log(
+                if (ok == true) "Root：已自动授予模拟位置权限"
+                else "Root 自动授权模拟位置失败（${RootHelper.lastError ?: "未知原因"}）"
+            )
+        }
+        engine.prepare(p)
+    }
+
+    /** Root 注入：总开关打开且已授权时，启动自动授权模拟位置 + 电池白名单；开了「关闭融合定位」则切到仅 GPS */
+    private fun applyRootOnStart() {
+        if (!Prefs.loadRootEnabled(this)) return
+        if (!RootHelper.isGranted()) return
+        val fused = Prefs.loadRootFusedOff(this)
+        thread {
+            try {
+                LinkBus.log("Root 自动增强：" + RootOps.applyStartupBoost(this))
+                if (fused && engine.disableFusedLocationViaRoot() == true) {
+                    LinkBus.log("Root：已关闭系统融合定位（location_mode=1，仅 GPS/传感器）")
+                }
+            } catch (t: Throwable) {
+                LinkBus.log("Root 自动增强异常：${t.message}")
+            }
+        }
+    }
+
     /** 运行中切换注入档案：清掉旧 provider 后按新档案重新注册 */
+
     private fun reloadProfile(p: InjectionProfile) {
         try {
             engine.release()
-            engine.prepare(p)
+            prepareEngine(p)
             LinkBus.update {
                 it.copy(
                     injectProfile = engine.effectiveProfile.label,
@@ -631,7 +668,7 @@ class ReceiveService : Service() {
             return
         }
         try {
-            engine.prepare(InjectionProfiles.load(this))
+            prepareEngine()
         } catch (t: Throwable) {
             LinkBus.log(t.message ?: "模拟位置初始化失败")
             LinkBus.update { it.copy(running = false, role = Role.NONE) }
@@ -712,7 +749,7 @@ class ReceiveService : Service() {
             return
         }
         try {
-            engine.prepare(InjectionProfiles.load(this))
+            prepareEngine()
         } catch (t: Throwable) {
             LinkBus.log(t.message ?: "模拟位置初始化失败")
             if (!running) {
@@ -1259,7 +1296,12 @@ class ReceiveService : Service() {
                             val fb = ShizukuOps.shellFallbackRepair(this)
                             if (fb.isNotBlank()) LinkBus.log(fb)
                         }
-                        engine.prepare(InjectionProfiles.load(this))
+                        if (Prefs.loadRootEnabled(this) && RootHelper.isGranted()) {
+                            if (RootOps.grantMockLocation(packageName, 3000L) == true) {
+                                LinkBus.log("Root：已重新授予模拟位置权限")
+                            }
+                        }
+                        prepareEngine()
                         // 重建后允许同一条失败信息再次记录，便于后续排查
                         lastError = ""
                         loggedFirstInject = false
@@ -1318,12 +1360,12 @@ class ReceiveService : Service() {
         // 室内没有卫星信号时会表现为「完全定不了位」，很容易被当成故障
         try {
             if (MockLocationEngine.fusedDisabledByUs) {
-                val ok = engine.restoreFusedLocationViaShizuku()
+                val ok = engine.restoreFusedLocationAny()
                 LinkBus.log(
                     when (ok) {
                         true -> "已恢复系统高精度定位（location_mode=3）"
                         false -> "恢复高精度定位失败，请手动在设置中开启"
-                        else -> "Shizuku 不可用，无法恢复定位模式，请手动检查系统定位设置"
+                        else -> "Shizuku / Root 均不可用，无法恢复定位模式，请手动检查系统定位设置"
                     }
                 )
             }

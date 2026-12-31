@@ -53,6 +53,8 @@ import top.wxip.gpslink.core.*
 import top.wxip.gpslink.mock.InjectionProfile
 import top.wxip.gpslink.mock.InjectionProfiles
 import top.wxip.gpslink.mock.MockLocationEngine
+import top.wxip.gpslink.mock.RootHelper
+import top.wxip.gpslink.mock.RootOps
 import top.wxip.gpslink.mock.ShizukuHelper
 import top.wxip.gpslink.mock.ShizukuOps
 import top.wxip.gpslink.service.ReceiveService
@@ -76,6 +78,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     private var remoteAt = 0L
     private var ready = false
     private var resumed = false
+    /** Root 授权检测/申请是否进行中（避免重复弹 root 管理器授权窗） */
+    private var rootBusy = false
     private var useBt = false
     private var btMac = ""
     /** 后台保活开关，进后台时据此决定是否挂悬浮窗 */
@@ -333,6 +337,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 "shizuku-boost" -> setShizukuBoost(data.optBoolean("enabled"))
                 "shizuku-fused" -> setShizukuFusedOff(data.optBoolean("enabled"))
                 "shizuku-fallback" -> setShizukuFallback(data.optBoolean("enabled"))
+                "root-enabled" -> setRootEnabled(data.optBoolean("enabled"))
+                "root-fused" -> setRootFusedOff(data.optBoolean("enabled"))
                 "copy-coord" -> copyCoord()
                 "open-map" -> openInMap()
                 "probe" -> runProbe()
@@ -593,6 +599,17 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<SwitchCompat>(R.id.shizuku_shell_fallback)?.setOnCheckedChangeListener { _, on ->
             if (!uiBinding) act("shizuku-fallback", JSONObject().put("enabled", on))
         }
+
+        // 授权页 · Root 注入（检测授权 / 启用 / 关闭融合）
+        findViewById<Button>(R.id.btn_root)?.setOnClickListener { onRootClick() }
+        findViewById<SwitchCompat>(R.id.root_enabled)?.setOnCheckedChangeListener { _, on ->
+            if (!uiBinding) act("root-enabled", JSONObject().put("enabled", on))
+        }
+        findViewById<SwitchCompat>(R.id.root_fused_off)?.setOnCheckedChangeListener { _, on ->
+            if (!uiBinding) act("root-fused", JSONObject().put("enabled", on))
+        }
+        // 点 LSPosed 提示行：装了 LSPosed 管理器就直接打开它
+        findViewById<TextView>(R.id.root_lsposed_hint)?.setOnClickListener { openLsposedManager() }
 
         // 关于页 · 赞赏码展开/收起与放大查看
         findViewById<LinearLayout>(R.id.reward_row)?.setOnClickListener { toggleReward() }
@@ -995,7 +1012,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
     /**
      * 清除注入残留并恢复本机定位：
-     * 撤销所有测试 provider、恢复系统定位模式（若曾被 Shizuku 切成仅 GPS）。
+     * 撤销所有测试 provider、恢复系统定位模式（若曾被 Shizuku / Root 切成仅 GPS）。
      * 运行中不允许执行，避免把正在用的通道拆掉。
      */
     private fun restoreLocation() {
@@ -1015,7 +1032,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             var modeRestored = false
             try {
                 if (MockLocationEngine.fusedDisabledByUs) {
-                    modeRestored = engine.restoreFusedLocationViaShizuku() == true
+                    modeRestored = engine.restoreFusedLocationAny() == true
                 }
             } catch (_: Throwable) {
             }
@@ -1856,7 +1873,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     private fun renderStepCard() {
         val receiver = uiRole == "receiver"
         val permOk = hasLocationPermission()
-        val mockOk = engine.isSelectedAsMockApp()
+        val mockOk = mockAccessOk()
         val envOk = keepPermissionsReady()
         renderStep(
             R.id.step_perm_dot, R.id.step_perm_hint, R.id.step_perm_btn,
@@ -1870,6 +1887,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             done = "已授权",
             todo = if (receiver) "去设置" else "可跳过",
             hint = when {
+                mockOk && Prefs.loadRootEnabled(this) && RootHelper.isGranted() -> "已授权（Root 注入模式，无需开发者选项）"
                 mockOk -> "本应用已是模拟位置信息应用"
                 receiver -> "接收端必需：在开发者选项里选择本应用为模拟位置应用"
                 else -> "仅接收端必需；只做发送端可跳过"
@@ -1924,7 +1942,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     /** 点击「开始前检查」标题：必选完成即可展开/收起 */
     private fun toggleStepCard() {
         val receiver = uiRole == "receiver"
-        val requiredOk = hasLocationPermission() && (!receiver || engine.isSelectedAsMockApp())
+        val requiredOk = hasLocationPermission() && (!receiver || mockAccessOk())
         if (!requiredOk) {
             toast("还有必查权限未完成；完成后会自动折叠")
             return
@@ -1988,7 +2006,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         val s = LinkBus.status
         val missing = ArrayList<String>()
         if (!hasLocationPermission()) missing.add("定位权限")
-        if (uiRole == "receiver" && !engine.isSelectedAsMockApp()) missing.add("模拟位置授权")
+        if (uiRole == "receiver" && !mockAccessOk()) missing.add("模拟位置授权")
         val text = when {
             s.running && s.role == Role.RECEIVER ->
                 (if (s.bridging) "断链保持中 · 5 秒内维持最后位置"
@@ -2543,6 +2561,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 setSwitch(R.id.shizuku_boost, d.optBoolean("shizukuBoost", false))
                 setSwitch(R.id.shizuku_fused_off, d.optBoolean("shizukuFusedOff", false))
                 setSwitch(R.id.shizuku_shell_fallback, d.optBoolean("shizukuFallback", false))
+                setSwitch(R.id.root_enabled, d.optBoolean("rootEnabled", false))
+                setSwitch(R.id.root_fused_off, d.optBoolean("rootFusedOff", false))
                 renderVerboseUi()
                 lastSenderShown = ""
                 renderAutoReconnect(true)
@@ -2897,6 +2917,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             .put("shizukuBoost", Prefs.loadShizukuBoost(this))
             .put("shizukuFusedOff", Prefs.loadShizukuFusedOff(this))
             .put("shizukuFallback", Prefs.loadShizukuFallback(this))
+            .put("rootEnabled", Prefs.loadRootEnabled(this))
+            .put("rootFusedOff", Prefs.loadRootFusedOff(this))
             .put("package", packageName)
             .put("keepAlive", Prefs.loadKeepAlive(this))
             // 排查车机问题时最需要的一行：报出系统版本，便于区分不同 ROM 的差异
@@ -2960,7 +2982,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     private fun playTrack(path: String) {
         if (path.isBlank()) return toast("轨迹文件不存在")
         if (LinkBus.status.running) return toast("请先停止当前任务再回放")
-        if (!engine.isSelectedAsMockApp()) {
+        if (!mockAccessOk()) {
             publishChecks()
             return toast("回放需要模拟位置授权：${engine.describe().steps}")
         }
@@ -2978,7 +3000,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
      */
     private fun injectFixed(key: String) {
         val place = Presets.find(key) ?: return toast("未知地点")
-        if (!engine.isSelectedAsMockApp()) {
+        if (!mockAccessOk()) {
             publishChecks()
             return toast("注入需要模拟位置授权：${engine.describe().steps}")
         }
@@ -3397,7 +3419,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         // 记住角色，供开机自启使用
         Prefs.saveLastRole(this, if (role == "receiver") Role.RECEIVER.name else Role.SENDER.name)
         if (role == "receiver") {
-            if (!engine.isSelectedAsMockApp()) {
+            if (!mockAccessOk()) {
                 publishChecks()
                 // 展开「开始前检查」并弹明确引导（原来只弹一段长 Toast，用户看不清也找不到入口）
                 stepUserCollapsed = false
@@ -3444,8 +3466,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             toast("当前有共享或接收任务在运行，请先停止再使用本机自测")
             return
         }
-        // 与接收端一致：注入位置需要本机是模拟位置应用
-        if (!engine.isSelectedAsMockApp()) {
+        // 与接收端一致：注入位置需要本机是模拟位置应用（或已启用 Root 注入）
+        if (!mockAccessOk()) {
             publishChecks()
             toast(engine.describe().steps)
             return
@@ -3820,6 +3842,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         resumed = true
         publishChecks()
         syncOverlay()
+        probeRootIfEnabled()
         publishBtLabel()
         // 网络可能在后台期间变化（连上/断开 Wi-Fi、开热点），回到前台刷新本机地址列表
         renderLanAddrs(true)
@@ -3963,7 +3986,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     private fun publishChecks() {
         val access = engine.describe()
         emit("checks", JSONObject().put("location", hasLocationPermission()).put("dev", access.devOptions)
-            .put("mock", access.granted).put("battery", isIgnoringBattery())
+            .put("mock", access.granted || mockAccessOk()).put("battery", isIgnoringBattery())
             .put("background", hasBackgroundLocation())
             .put("keepAlive", keepAlive)
             .put("overlay", OverlayHud.canDraw(this)))
@@ -3982,6 +4005,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             .put("steps", access.steps)
             .put("why", access.why))
         refreshShizukuUi()
+        refreshRootUi()
     }
 
     /**
@@ -4054,6 +4078,278 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         }
     }
 
+    // ---------------------------------------------------------------- Root 注入（接收端）
+
+    /**
+     * 接收端注入授权是否就绪：普通方式已在开发者选项里选中本应用，
+     * 或 Root 注入已启用且已获得 root 权限（由 root 自动写 AppOps，无需开发者选项）。
+     */
+    private fun mockAccessOk(): Boolean =
+        engine.isSelectedAsMockApp() || (Prefs.loadRootEnabled(this) && RootHelper.isGranted())
+
+    /** Root 区渲染：未 Root / 待授权 / 未授权 / 已授权 / 已启用；只读 RootHelper 缓存，不执行 su */
+    private fun refreshRootUi() {
+        if (!ready || isDestroyed) return
+        val state = findViewById<TextView>(R.id.root_state) ?: return
+        val btn = findViewById<Button>(R.id.btn_root)
+        val tag = findViewById<TextView>(R.id.root_tag)
+        val swEnabled = findViewById<SwitchCompat>(R.id.root_enabled)
+        val swFused = findViewById<SwitchCompat>(R.id.root_fused_off)
+        val rooted = RootHelper.isRooted()
+        val probed = RootHelper.isProbed()
+        val granted = rooted && RootHelper.isGranted()
+        val enabled = Prefs.loadRootEnabled(this)
+
+        fun badge(text: String, colorRes: Int, bgRes: Int) {
+            tag?.apply {
+                this.text = text
+                setTextColor(ContextCompat.getColor(context, colorRes))
+                setBackgroundResource(bgRes)
+            }
+        }
+
+        when {
+            !rooted -> {
+                btn?.apply { visibility = View.VISIBLE; text = "重新检测 Root"; isEnabled = !rootBusy }
+                state.text = "未检测到 root（su）。本机不是 root 设备，无法启用 Root 注入；可继续使用开发者选项或 Shizuku 方式授权模拟位置。"
+                badge("未 Root", R.color.text_secondary, R.drawable.bg_tag_idle)
+            }
+            !probed -> {
+                btn?.apply { visibility = View.VISIBLE; text = "检测并授权 Root"; isEnabled = !rootBusy }
+                state.text = "检测到 su。点按钮后由 root 管理器（Magisk / SuperSU / KernelSU 等）弹窗确认授权。"
+                badge("待授权", R.color.warn, R.drawable.bg_tag_warn)
+            }
+            !granted -> {
+                btn?.apply { visibility = View.VISIBLE; text = "重新授权 Root"; isEnabled = !rootBusy }
+                state.text = "已检测到 su，但尚未获得 root 权限（${RootHelper.lastError ?: "授权被拒绝或超时"}）。点按钮重试，并在 root 管理器弹窗里选择「允许」。"
+                badge("未授权", R.color.warn, R.drawable.bg_tag_warn)
+            }
+            enabled -> {
+                btn?.apply { visibility = View.GONE; isEnabled = true }
+                state.text = "已获得 root（uid=0）并启用：开始接收时自动授予模拟位置权限、关闭干扰并加入电池白名单，无需在开发者选项里手动选择模拟位置应用。"
+                badge("已启用", R.color.ok, R.drawable.bg_tag_ok)
+            }
+            else -> {
+                btn?.apply { visibility = View.GONE; isEnabled = true }
+                state.text = "已获得 root 权限（uid=0）。打开「启用 Root 注入」即可使用。"
+                badge("已授权", R.color.brand, R.drawable.bg_tag)
+            }
+        }
+        swEnabled?.apply {
+            isEnabled = true
+            alpha = 1f
+        }
+        swFused?.apply {
+            isEnabled = granted
+            alpha = if (granted) 1f else 0.5f
+        }
+        // LSPosed 模块提示：装了 LSPosed 管理器时提示去启用并勾选作用域（点这行可直接打开）
+        val lsp = lsposedPackage()
+        findViewById<TextView>(R.id.root_lsposed_hint)?.text = if (lsp != null)
+            "已检测到 LSPosed 管理器。本应用内置 LSPosed 模块：在 LSPosed「模块」中启用 GNSS Link，并把需要伪装的导航/地图 App 勾进作用域（如高德、百度、腾讯、Google 地图），强行停止目标 App 后即可隐藏 isMock 标记，让它们把注入位置当成真实 GPS。点此打开 LSPosed 管理器。"
+        else
+            "本应用同时是 LSPosed 模块：设备装有 LSPosed 时，在 LSPosed 管理器中启用「GNSS Link」并勾选需要伪装的导航/地图 App（作用域），即可隐藏 isMock 标记，让它们把注入位置当成真实 GPS。"
+    }
+
+    /**
+     * Root 按钮：检测并申请 root 授权（后台线程执行 su -c id，root 管理器弹窗确认）。
+     * 已启用 Root 注入时，授权成功会自动重新应用一次（AppOps / 融合定位）。
+     */
+    private fun onRootClick() {
+        if (rootBusy) return
+        rootBusy = true
+        // 重新探测 su 路径（用户可能刚装好 root 管理器）
+        RootHelper.resetProbe()
+        LinkBus.log("正在申请 Root 授权（请在弹出的 root 管理器中允许）…")
+        toast("请在 root 管理器弹窗中允许 GNSS Link")
+        refreshRootUi()
+        thread {
+            val ok = RootHelper.request()
+            uiHandler.post {
+                rootBusy = false
+                if (isFinishing || isDestroyed) return@post
+                if (ok) {
+                    LinkBus.log("Root 授权成功（uid=0）")
+                    toast("Root 授权成功")
+                } else {
+                    val why = RootHelper.lastError ?: "未获得 root 权限"
+                    LinkBus.log("Root 授权失败：$why")
+                    toast("Root 授权失败：$why")
+                }
+                if (ok && Prefs.loadRootEnabled(this)) {
+                    thread {
+                        val msg = try {
+                            RootOps.applyStartupBoost(this) + if (Prefs.loadRootFusedOff(this) &&
+                                engine.disableFusedLocationViaRoot() == true
+                            ) " · 已关闭融合定位" else ""
+                        } catch (t: Throwable) {
+                            "异常：${t.message}"
+                        }
+                        LinkBus.log("Root 自动增强：$msg")
+                        uiHandler.post {
+                            if (isFinishing || isDestroyed) return@post
+                            refreshRootUi(); publishChecks(); renderStepCard(); renderHeroSteps()
+                        }
+                    }
+                } else {
+                    refreshRootUi()
+                    publishChecks()
+                    renderStepCard()
+                    renderHeroSteps()
+                }
+            }
+        }
+    }
+
+    /** 上次已启用 Root 注入时，回到前台后台复查一次授权（可能被 root 管理器撤销） */
+    private fun probeRootIfEnabled() {
+        if (!Prefs.loadRootEnabled(this)) return
+        if (rootBusy) return
+        if (!RootHelper.isRooted()) return
+        if (RootHelper.isProbed() && RootHelper.isGranted()) return
+        rootBusy = true
+        thread {
+            val ok = RootHelper.request()
+            if (ok) {
+                try {
+                    RootOps.applyStartupBoost(this)
+                } catch (_: Throwable) {
+                }
+            }
+            uiHandler.post {
+                rootBusy = false
+                if (isFinishing || isDestroyed) return@post
+                if (!ok) LinkBus.log("Root 授权失效：${RootHelper.lastError ?: "请到授权页 Root 注入卡片重新授权"}")
+                refreshRootUi()
+                publishChecks()
+                renderStepCard()
+                renderHeroSteps()
+            }
+        }
+    }
+
+    private fun setRootEnabled(on: Boolean) {
+        if (!on) {
+            Prefs.saveRootEnabled(this, false)
+            LinkBus.log("已关闭 Root 注入")
+            refreshRootUi()
+            publishChecks()
+            return
+        }
+        if (!RootHelper.isRooted()) {
+            revertSwitch(R.id.root_enabled, false)
+            toast("未检测到 root（su），无法启用 Root 注入")
+            return
+        }
+        Prefs.saveRootEnabled(this, true)
+        LinkBus.log("正在启用 Root 注入…")
+        thread {
+            val ok = RootHelper.isGranted() || RootHelper.request()
+            if (ok) {
+                val msg = try {
+                    RootOps.applyStartupBoost(this) + if (Prefs.loadRootFusedOff(this) &&
+                        engine.disableFusedLocationViaRoot() == true
+                    ) " · 已关闭融合定位" else ""
+                } catch (t: Throwable) {
+                    "异常：${t.message}"
+                }
+                LinkBus.log("已开启 Root 注入：$msg")
+                uiHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    toast("Root 注入已开启")
+                    refreshRootUi()
+                    publishChecks()
+                    renderStepCard()
+                    renderHeroSteps()
+                }
+            } else {
+                val why = RootHelper.lastError ?: "未获得 root 权限"
+                LinkBus.log("Root 授权失败：$why")
+                uiHandler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    Prefs.saveRootEnabled(this, false)
+                    revertSwitch(R.id.root_enabled, false)
+                    toast("Root 授权失败：$why")
+                    refreshRootUi()
+                    publishChecks()
+                }
+            }
+        }
+    }
+
+    /** LSPosed / EdXposed 管理器包名（装了才显示引导并可一键打开） */
+    private fun lsposedPackage(): String? {
+        for (p in listOf(
+            "org.lsposed.manager",
+            "io.github.lsposed.manager",
+            "org.meowcat.edxposed.manager",
+            "de.robv.android.xposed.installer"
+        )) {
+            try {
+                packageManager.getPackageInfo(p, 0)
+                return p
+            } catch (_: Throwable) {
+            }
+        }
+        return null
+    }
+
+    /** 打开 LSPosed 管理器；未安装时给出说明 */
+    private fun openLsposedManager() {
+        val p = lsposedPackage()
+        if (p == null) {
+            toast("未检测到 LSPosed 管理器；设备装有 LSPosed 时可在管理器中启用「GNSS Link」模块并勾选作用域")
+            return
+        }
+        try {
+            val i = packageManager.getLaunchIntentForPackage(p) ?: Intent().setPackage(p)
+            startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (t: Throwable) {
+            toast("无法打开 LSPosed 管理器：${t.message}")
+        }
+    }
+
+    private fun setRootFusedOff(on: Boolean) {
+        if (!RootHelper.isGranted()) {
+            revertSwitch(R.id.root_fused_off, false)
+            toast("请先完成 Root 授权")
+            return
+        }
+        Prefs.saveRootFusedOff(this, on)
+        thread {
+            val ok = try {
+                if (on) engine.disableFusedLocationViaRoot() else engine.restoreFusedLocationViaRoot()
+            } catch (_: Throwable) {
+                null
+            }
+            uiHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                when (ok) {
+                    true -> {
+                        val msg = if (on) "Root：已关闭系统融合定位（location_mode=1，仅 GPS/传感器）"
+                        else "Root：已恢复系统高精度定位（location_mode=3）"
+                        LinkBus.log(msg)
+                        toast(if (on) "已关闭融合定位" else "已恢复高精度定位")
+                    }
+                    false -> {
+                        Prefs.saveRootFusedOff(this, !on)
+                        revertSwitch(R.id.root_fused_off, !on)
+                        LinkBus.log("Root 命令被拒绝：${RootHelper.lastError ?: "退出码非 0"}")
+                        toast("执行失败，请确认 root 授权仍然有效")
+                    }
+                    null -> {
+                        Prefs.saveRootFusedOff(this, !on)
+                        revertSwitch(R.id.root_fused_off, !on)
+                        LinkBus.log("Root 命令未执行：${RootHelper.lastError ?: "Root 不可用或未授权"}")
+                        toast("Root 不可用，操作未执行")
+                    }
+                }
+                refreshRootUi()
+                publishChecks()
+            }
+        }
+    }
+
     /**
      * Shizuku 按钮的唯一入口：未安装→引导安装，未授权→申请，已授权→切换 location_mode。
      * 执行 shell 命令必须离开主线程（要跨进程等子进程退出），结果回到主线程再刷 UI。
@@ -4116,7 +4412,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         if (!on) {
             thread {
                 try {
-                    if (MockLocationEngine.fusedDisabledByUs) engine.restoreFusedLocationViaShizuku()
+                    if (MockLocationEngine.fusedDisabledByUs) engine.restoreFusedLocationAny()
                     val msg = ShizukuOps.restoreScans(this)
                     if (msg.isNotBlank()) LinkBus.log(msg)
                 } catch (_: Throwable) {

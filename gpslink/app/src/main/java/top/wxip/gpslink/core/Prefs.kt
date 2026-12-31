@@ -370,4 +370,14 @@ object Prefs {
     fun loadShizukuScansSaved(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(K_SHIZUKU_SCANS_SAVED, false)
     fun loadShizukuWifiScanBackup(ctx: Context): String = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(K_SHIZUKU_WIFI_PREV, "") ?: ""
     fun loadShizukuBleScanBackup(ctx: Context): String = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getString(K_SHIZUKU_BLE_PREV, "") ?: ""
+
+    // ---- Root 注入（接收端）----
+    private const val K_ROOT_ENABLED = "root_enabled"
+    private const val K_ROOT_FUSED_OFF = "root_fused_off"
+
+    fun saveRootEnabled(ctx: Context, on: Boolean) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(K_ROOT_ENABLED, on).apply()
+    fun loadRootEnabled(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(K_ROOT_ENABLED, false)
+
+    fun saveRootFusedOff(ctx: Context, on: Boolean) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(K_ROOT_FUSED_OFF, on).apply()
+    fun loadRootFusedOff(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(K_ROOT_FUSED_OFF, false)
 }
