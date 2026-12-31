@@ -34,31 +34,45 @@ class RootSelfTestTest {
     }
 
     @Test
-    fun `自检卫星_10颗GPS且信号值全是88便于一眼辨认`() {
+    fun `自检卫星_对标真我GT5全频段多星座且信号强而不夸张`() {
         val list = SelfTestSats.list
-        assertEquals(10, list.size)
-        assertEquals(SelfTestSats.COUNT, list.size)
-        assertEquals(88.0f, SelfTestSats.CN0, 0.001f)
-        for ((idx, s) in list.withIndex()) {
-            assertEquals(idx + 1, s.svid)
-            assertEquals("全部为 GPS（美国旗/L1）", 1, s.constellation)
-            assertEquals("C/N0 全为 88.0", 88.0f, s.cn0, 0.001f)
+        assertEquals("98 条多频记录", 98, list.size)
+        assertEquals(98, SelfTestSats.COUNT)
+        assertEquals("36 颗卫星", 36, SelfTestSats.PRN_COUNT)
+        for (s in list) {
             assertTrue("全部参与定位", s.usedInFix)
-            assertEquals(1575.42e6f, s.freqHz, 1.0f)
+            assertTrue("C/N0 应在 36~46 强信号区间: ${s.cn0}", s.cn0 >= SelfTestSats.CN0_MIN && s.cn0 <= SelfTestSats.CN0_MAX)
+            assertTrue("频率应有效", s.freqHz > 1e8f)
         }
+        // 星座齐全：GPS / 北斗 / GLONASS / Galileo / QZSS / NavIC
+        val cs = list.map { it.constellation }.toSet()
+        assertEquals(setOf(1, 5, 3, 6, 4, 7), cs)
+        fun bands(c: Int) = list.filter { it.constellation == c }.map { top.wxip.gpslink.core.Gnss.bandLabel(c, it.freqHz) }.toSet()
+        assertEquals("GPS L1/L2/L5", setOf("L1", "L2", "L5"), bands(1))
+        assertEquals("北斗 B1I/B1C/B2a/B2b", setOf("B1I", "B1C", "B2a", "B2b"), bands(5))
+        assertEquals("GLONASS G1", setOf("G1"), bands(3))
+        assertEquals("Galileo E1/E5a/E5b", setOf("E1", "E5a", "E5b"), bands(6))
+        assertEquals("QZSS L1/L2/L5", setOf("L1", "L2", "L5"), bands(4))
+        assertEquals("NavIC L5/S", setOf("L5", "S"), bands(7))
+
         val st = SelfTestSats.stats()
-        assertEquals(10, st.visible)
-        assertEquals(10, st.used)
-        assertEquals(88.0f, st.meanCn0, 0.01f)
-        assertEquals(88.0f, st.maxCn0, 0.01f)
-        // 与模块 SatMask 共用 T_SAT 编码格式
-        val encoded = SelfTestSats.encoded("8888")
-        val obj = JSONObject(encoded)
+        assertEquals(98, st.visible)
+        assertEquals(98, st.used)
+        assertTrue("平均信号应在 36~46 之间: ${st.meanCn0}", st.meanCn0 in 36.0f..46.0f)
+        assertTrue("最大信号不超过 46: ${st.maxCn0}", st.maxCn0 <= 46.0f)
+
+        // 与模块 SatMask 共用 T_SAT 编码格式（不受 SatWire 48 条限制）
+        val data = SelfTestSats.encoded("8888")
+        val obj = JSONObject(data)
         assertEquals("SAT", obj.optString("t"))
-        assertEquals(10, obj.optInt("vis"))
+        assertEquals(98, obj.optInt("vis"))
+        assertEquals(98, obj.optInt("used"))
+        assertTrue(obj.optDouble("mean", 0.0) in 36.0..46.0)
         val decoded = SatWire.decode(obj)
-        assertEquals(10, decoded.size)
-        assertTrue(decoded.all { it.constellation == 1 && it.cn0 == 88.0f && it.usedInFix })
+        assertEquals(98, decoded.size)
+        assertTrue(decoded.all { it.cn0 in 36.0f..46.0f && it.usedInFix && it.freqHz > 1e8f })
+        assertTrue(SelfTestSats.summary().contains("多频多星座"))
+        assertTrue(SelfTestSats.summary().contains("36~46"))
     }
 
     @Test
@@ -86,14 +100,28 @@ class RootSelfTestTest {
         assertNotNull("btn_move_root 应存在", mvRoot)
         assertNotNull("btn_move_module 应存在", mvModule)
         assertTrue(mvNormal.text.toString().contains("模拟移动") && mvNormal.text.toString().contains("上海"))
-        assertTrue(mvRoot.text.toString().contains("北京"))
-        assertTrue(mvModule.text.toString().contains("广州"))
+        assertTrue(mvRoot.text.toString().contains("北京") && mvRoot.text.toString().contains("内务部街"))
+        assertTrue(mvModule.text.toString().contains("广州") && mvModule.text.toString().contains("广州塔"))
+        // 每个自检按钮下方都有起终点说明
+        for ((id, must) in listOf(
+            R.id.root_selftest_root_hint to "起点 / 终点",
+            R.id.root_selftest_module_hint to "起点 / 终点",
+            R.id.root_move_root_hint to "起点：内务部街",
+            R.id.root_move_module_hint to "终点：珠江新城",
+            R.id.preset_move_hint to "起点：人民广场"
+        )) {
+            val tv = a.findViewById<TextView>(id)
+            assertNotNull("缺少起终点说明 $id", tv)
+            assertTrue("说明应包含 $must: ${tv.text}", tv.text.toString().contains(must))
+            assertTrue("移动路线说明应写终点: ${tv.text}", tv.text.toString().contains("终点"))
+        }
         assertTrue(root.text.toString().contains("北京"))
         assertTrue(module.text.toString().contains("广州"))
         val h = hint.text.toString()
-        assertTrue("说明应写明显眼信号值 88.0", h.contains("88.0"))
         assertTrue("说明应写明北京 / 广州位置", h.contains("北京") && h.contains("广州"))
         assertTrue("说明应提及模拟移动", h.contains("模拟移动"))
+        assertTrue("说明应写明起点终点", h.contains("起点") || h.contains("→"))
+        assertTrue("说明应写明真我 GT5 频段与强信号区间", h.contains("GT5") && h.contains("36~46"))
         c.pause()
     }
 
@@ -114,10 +142,11 @@ class RootSelfTestTest {
         assertTrue("模块自检要先检查模块已接入", main.contains("SatMirrorServer.isModuleOnline()"))
         assertTrue(svc.contains("ACTION_MOVE"))
         assertTrue(svc.contains("fun startMoveSimulation"))
-        assertTrue(svc.contains("SelfTestRoute.sample(route"))
+        assertTrue(svc.contains("SelfTestRoute.sampleAtTime(route"))
+        assertTrue(svc.contains("SelfTestSats.summary()"))
         assertTrue(main.contains("startMoveSelfTest"))
-        assertTrue(main.contains("SelfTestRoute.shanghaiLoop"))
-        assertTrue(main.contains("SelfTestRoute.beijingLoop"))
-        assertTrue(main.contains("SelfTestRoute.guangzhouLoop"))
+        assertTrue(main.contains("SelfTestRoute.shanghaiRoute"))
+        assertTrue(main.contains("SelfTestRoute.beijingRoute"))
+        assertTrue(main.contains("SelfTestRoute.guangzhouRoute"))
     }
 }

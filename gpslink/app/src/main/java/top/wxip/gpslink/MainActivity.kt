@@ -4256,7 +4256,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
      * Root 注入自检：
      *  - 单 Root 自检：注入北京 · 天安门广场坐标（只验证 root 注入通道能否替换系统定位）；
      *  - Root + 模块自检：注入广州 · 广州塔坐标，屏蔽设备自带 GPS（关闭融合定位 + 测试位置顶替 gps/fused），
-     *    并模拟 10 颗 GPS 卫星（ID 1~10、C/N0 全 88.0）推给模块，GPS Test / 导航软件都能看到。
+     *    并模拟真我 GT5 同级全频段 98 条卫星（C/N0 36~46 dB-Hz 强信号）推给模块，GPS Test / 导航软件都能看到。
      */
     private fun startRootSelfTest(module: Boolean) {
         startSatMirror()
@@ -4278,7 +4278,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         try {
             ReceiveService.selfTest(this, key, module)
             if (module) {
-                toast("$label：广州 · ${place.name}（${place.coordText}）\n模拟 10 颗 GPS 卫星 C/N0 全 88.0，打开 GPS Test 核对")
+                toast(
+                    "$label：广州 · ${place.name}（${place.coordText}）\n" +
+                        "模拟 ${SelfTestSats.PRN_COUNT} 颗卫星 ${SelfTestSats.COUNT} 条多频数据（C/N0 36~46 强信号），打开 GPS Test 核对"
+                )
             } else {
                 toast("$label：北京 · ${place.name}（${place.coordText}）\n打开地图应蓝点落在此处")
             }
@@ -4315,9 +4318,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             return
         }
         val route = when (kind) {
-            "root" -> SelfTestRoute.beijingLoop
-            "module" -> SelfTestRoute.guangzhouLoop
-            else -> SelfTestRoute.shanghaiLoop
+            "root" -> SelfTestRoute.beijingRoute
+            "module" -> SelfTestRoute.guangzhouRoute
+            else -> SelfTestRoute.shanghaiRoute
         }
         val mode = when (kind) {
             "root" -> "root"
@@ -4332,8 +4335,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         try {
             ReceiveService.simulateMove(this, route.key, mode)
             toast(
-                "$label：${route.name}\n沿道路 %.1f km/h 循环行驶（含直行/左转/右转），打开导航 / 地图查看".format(
-                    java.util.Locale.US, route.speedMps * 3.6
+                "$label：${route.name}\n起点 ${route.startName} → 终点 ${route.endName} · %.1f km · 约 %.1f 分钟 · %.0f km/h\n到终点停留 %.0f 秒后循环；打开导航 / 地图查看".format(
+                    java.util.Locale.US,
+                    route.totalMeters / 1000.0, route.driveSeconds / 60.0, route.speedMps * 3.6, SelfTestRoute.HOLD_AT_END_SEC
                 )
             )
         } catch (t: Throwable) {

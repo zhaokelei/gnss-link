@@ -902,10 +902,8 @@ class ReceiveService : Service() {
             LinkBus.log("单 Root 注入自检：北京 · ${place.name}（${place.coordText}）— 打开任意地图应蓝点落在此处")
         } else if (testMode == "module") {
             LinkBus.log("Root + 模块注入自检：广州 · ${place.name}（${place.coordText}）— 已屏蔽设备自带 GPS / 融合定位")
-            LinkBus.log(
-                "自检模拟卫星：${SelfTestSats.COUNT} 颗全为 GPS（ID 1~${SelfTestSats.COUNT}），C/N0 全为 88.0，全部参与定位；" +
-                    "在 GPS Test 看到 10 行全是 88.0 且位置为广州塔即读到自检数据"
-            )
+            LinkBus.log("自检模拟卫星：${SelfTestSats.summary()}")
+            LinkBus.log("识别要点：GPSTest 中全星座全频段 98 条 / 36 颗且全部参与定位、C/N0 在 36~46 dB-Hz（强信号），位置为广州塔，即为自检数据")
         }
         updateNotification(
             if (testMode != null) "自检注入中 · ${place.name}" else if (paused) "固定点注入中 · 接收已暂停" else "固定点注入中 · ${place.name}"
@@ -1060,15 +1058,16 @@ class ReceiveService : Service() {
             else -> "普通注入"
         }
         LinkBus.log(
-            "模拟移动自检（$modeLabel）：${route.name} · 全程 %.0f 米 · %.1f km/h · 一圈约 %.0f 秒".format(
-                loc, route.totalMeters, route.speedMps * 3.6, route.totalMeters / route.speedMps
+            "模拟移动自检（$modeLabel）：${route.name} · 起点 ${route.startName} → 终点 ${route.endName}".format(loc)
+        )
+        LinkBus.log(
+            "全程 %.0f 米 · %.1f km/h · 约 %.0f 秒到达终点，停留 %.0f 秒后从起点循环".format(
+                loc, route.totalMeters, route.speedMps * 3.6, route.driveSeconds, SelfTestRoute.HOLD_AT_END_SEC
             )
         )
-        LinkBus.log("路线说明：${route.desc}；打开地图 / 导航可看到蓝点沿道路持续行驶（直行、左转、右转）")
+        LinkBus.log("路线说明：${route.desc}；打开地图 / 导航可看到蓝点沿道路从起点行驶到终点（直行、左转、右转）")
         if (testMode == "module") {
-            LinkBus.log(
-                "自检模拟卫星：${SelfTestSats.COUNT} 颗全为 GPS（ID 1~${SelfTestSats.COUNT}），C/N0 全为 88.0，全部参与定位；GPS Test 可见"
-            )
+            LinkBus.log("自检模拟卫星：${SelfTestSats.summary()}")
         }
         updateNotification("模拟移动自检中 · ${route.name}")
         if (socket == null && bt == null) startVerifyTicker()
@@ -1079,7 +1078,7 @@ class ReceiveService : Service() {
             override fun run() {
                 if (!running || fixedPlace !== uiPlace) return
                 val elapsedSec = (SystemClock.elapsedRealtime() - startedElapsed) / 1000.0
-                val fix = SelfTestRoute.sample(route, elapsedSec * route.speedMps)
+                val fix = SelfTestRoute.sampleAtTime(route, elapsedSec)
                 val frame = LocationFrame(
                     lat = fix.lat,
                     lon = fix.lon,
