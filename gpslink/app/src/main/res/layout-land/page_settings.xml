@@ -18,23 +18,24 @@
             <TextView android:id="@+id/group_inject" style="@style/GnssGroupTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="定位与注入" app:drawableStartCompat="@drawable/ic_c_pin" android:drawablePadding="8dp" />
             <LinearLayout android:tag="group_inject" style="@style/GnssCard">
                 <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="定位频率" app:drawableStartCompat="@drawable/ic_c_clock" android:drawablePadding="8dp" />
-                <TextView style="@style/GnssLabel" android:text="发送采样" />
+                <TextView android:id="@+id/sample_label" style="@style/GnssLabel" android:text="发送采样" />
                 <RadioGroup android:id="@+id/sample" android:layout_width="match_parent" android:layout_height="@dimen/seg_height" android:background="@drawable/bg_segment" android:orientation="horizontal" android:padding="4dp">
                     <RadioButton android:id="@+id/sample_1000" style="@style/GnssSeg" android:checked="true" android:text="1 Hz" />
                     <RadioButton android:id="@+id/sample_500" style="@style/GnssSeg" android:text="2 Hz" />
                     <RadioButton android:id="@+id/sample_200" style="@style/GnssSeg" android:text="5 Hz" />
                     <RadioButton android:id="@+id/sample_100" style="@style/GnssSeg" android:text="10 Hz" />
                 </RadioGroup>
-                <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="实际采样频率取决于发送设备的定位能力。" />
-                <TextView style="@style/GnssLabel" android:text="接收注入" />
+                <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:id="@+id/sample_hint" android:text="实际采样频率取决于发送设备的定位能力。" />
+                <TextView android:id="@+id/inject_label" style="@style/GnssLabel" android:text="接收注入" />
                 <RadioGroup android:id="@+id/inject" android:layout_width="match_parent" android:layout_height="@dimen/seg_height" android:background="@drawable/bg_segment" android:orientation="horizontal" android:padding="4dp">
                     <RadioButton android:id="@+id/inject_1000" style="@style/GnssSeg" android:checked="true" android:text="1 Hz" />
                     <RadioButton android:id="@+id/inject_200" style="@style/GnssSeg" android:text="5 Hz" />
                     <RadioButton android:id="@+id/inject_100" style="@style/GnssSeg" android:text="10 Hz" />
                 </RadioGroup>
             </LinearLayout>
-            <LinearLayout android:tag="group_inject" style="@style/GnssCard">
-                <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+            <LinearLayout android:id="@+id/card_profile" android:tag="group_inject" style="@style/GnssCard">
+                <LinearLayout android:tag="card_profile_hdr" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+                    <TextView android:id="@+id/profile_arrow" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="6dp" android:padding="4dp" android:text="▸" android:textColor="@color/text_secondary" android:textSize="14sp" />
                     <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="注入档案" app:drawableStartCompat="@drawable/ic_c_layers" android:drawablePadding="8dp" />
                     <TextView android:id="@+id/profile_scope_tag" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="8dp" android:background="@drawable/bg_tag" android:paddingLeft="8dp" android:paddingTop="2dp" android:paddingRight="8dp" android:paddingBottom="2dp" android:text="仅接收端生效" android:textColor="@color/brand" android:textSize="11sp" />
                 </LinearLayout>
@@ -45,7 +46,7 @@
                 <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="动态移动 + 4 种注入策略对照实测（约 1 分钟）；检测期间会临时写入测试位置，请先停止共享或接收。" />
                 <android.widget.Button android:id="@+id/btn_deep_test" style="@style/GnssBtn" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="8dp" android:text="打开深度检测" />
             </LinearLayout>
-            <LinearLayout android:tag="group_inject" style="@style/GnssCard">
+            <LinearLayout android:id="@+id/card_advanced" android:tag="group_inject" style="@style/GnssCard">
                 <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
                     <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="高级参数" app:drawableStartCompat="@drawable/ic_c_sliders" android:drawablePadding="8dp" />
                     <TextView android:id="@+id/advanced_scope_tag" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="8dp" android:background="@drawable/bg_tag" android:paddingLeft="8dp" android:paddingTop="2dp" android:paddingRight="8dp" android:paddingBottom="2dp" android:text="仅接收端生效" android:textColor="@color/brand" android:textSize="11sp" />
@@ -123,7 +124,7 @@
                 <android.widget.Button android:id="@+id/btn_track_delete" style="@style/GnssBtnDanger" android:layout_width="match_parent" android:layout_height="@dimen/touch_min" android:layout_marginTop="8dp" android:text="删除全部轨迹" />
                 <TextView android:id="@+id/track_list" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:background="@drawable/bg_field" android:padding="12dp" android:text="暂无轨迹" android:textColor="@color/text_secondary" android:textSize="12sp" />
             </LinearLayout>
-            <LinearLayout android:tag="group_data" style="@style/GnssCard">
+            <LinearLayout android:id="@+id/card_nmea" android:tag="group_data" style="@style/GnssCard">
                 <LinearLayout style="@style/GnssSectionRow">
                     <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="NMEA 输出" app:drawableStartCompat="@drawable/ic_c_signal" android:drawablePadding="8dp" />
                     <androidx.appcompat.widget.SwitchCompat android:id="@+id/nmea" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="@dimen/touch_min" android:minWidth="@dimen/touch_min" android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />

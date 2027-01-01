@@ -128,16 +128,17 @@ class V148UiTest {
     fun `折叠卡片默认收起且点击标题展开`() {
         val activity = launch()
         shadowOf(activity.mainLooper).idle()
-        // 注入自检默认收起
+        // 自检中心默认展开，点击标题可收起 / 再展开
         val presetList = activity.findViewById<View>(R.id.preset_list)
+        assertEquals(View.VISIBLE, presetList.visibility)
+        assertEquals("▾", activity.findViewById<TextView>(R.id.preset_arrow).text.toString())
+        val presetHdr = activity.findViewById<View>(R.id.preset_arrow).parent as View
+        presetHdr.performClick()
         assertEquals(View.GONE, presetList.visibility)
         assertEquals("▸", activity.findViewById<TextView>(R.id.preset_arrow).text.toString())
-        val presetHdr = activity.findViewById<View>(R.id.preset_arrow).parent as View
         presetHdr.performClick()
         assertEquals(View.VISIBLE, presetList.visibility)
         assertEquals("▾", activity.findViewById<TextView>(R.id.preset_arrow).text.toString())
-        presetHdr.performClick()
-        assertEquals(View.GONE, presetList.visibility)
 
         // 本机局域网地址默认收起
         val lanList = activity.findViewById<View>(R.id.lan_addr_list)

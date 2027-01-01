@@ -406,6 +406,28 @@ object Prefs {
     // ---- Root 注入（接收端）----
     private const val K_ROOT_ENABLED = "root_enabled"
     private const val K_ROOT_FUSED_OFF = "root_fused_off"
+    private const val K_ONBOARD_DONE = "onboard_done"
+    private const val K_PAGE_HINT = "page_hint_"
+
+    /** 首次启动 3 步向导是否已完成（完成或跳过都置位，不再打扰） */
+    fun onboardDone(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(K_ONBOARD_DONE, false)
+
+    fun setOnboardDone(ctx: Context, done: Boolean = true) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putBoolean(K_ONBOARD_DONE, done)
+            .apply()
+    }
+
+    /** 各页签首次进入的一次性气泡提示是否已看过 */
+    fun pageHintSeen(ctx: Context, key: String): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(K_PAGE_HINT + key, false)
+
+    fun markPageHintSeen(ctx: Context, key: String) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putBoolean(K_PAGE_HINT + key, true)
+            .apply()
+    }
 
     fun saveRootEnabled(ctx: Context, on: Boolean) = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(K_ROOT_ENABLED, on).apply()
     fun loadRootEnabled(ctx: Context): Boolean = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(K_ROOT_ENABLED, false)

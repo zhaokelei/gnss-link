@@ -19,6 +19,14 @@
                 <TextView android:id="@+id/about_engine" style="@style/GnssKvValue" android:text="原生界面" />
             </LinearLayout>
         </LinearLayout>
+        <!-- 3 步上手与功能地图：第一次打开不知道从哪下手时看这里 -->
+        <LinearLayout style="@style/GnssCard">
+            <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="3 步上手" app:drawableStartCompat="@drawable/ic_c_route" android:drawablePadding="8dp" />
+            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:lineSpacingExtra="3dp" android:text="① 选角色：首页顶部选「发送端」（手机共享位置）或「接收端」（车机 / 平板接收并注入）。\n② 看「开始前检查」：按提示完成定位、模拟位置（仅接收端）等授权，绿勾即就绪；缺哪项就点「一键修复」。\n③ 先点一端「开始」，再点另一端开始：两台设备连同一 Wi-Fi / 热点并填相同房间码，或改用蓝牙。" />
+            <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="功能地图" app:drawableStartCompat="@drawable/ic_c_layers" android:drawablePadding="8dp" />
+            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:lineSpacingExtra="3dp" android:text="发送端：采集本机定位并发给接收端；可开 NMEA 输出给车机导航；注入档案 / 自检 / Root / NMEA 设置按角色自动隐藏无关项。\n接收端：把收到的定位注入模拟位置（普通注入 / Root 注入 / Root + LSPosed 模块伪装）；「授权」页底部「自检中心」可验证注入是否生效；支持悬浮窗保活、开机自启与启动后自动运行。" />
+            <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="各页签：连接＝开始 / 停止与实时状态；卫星＝卫星信号详情；授权＝必需授权 / 可选增强 / 自检中心；设置＝频率与外观；关于＝更新与说明。" />
+        </LinearLayout>
         <LinearLayout style="@style/GnssCard">
             <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="更新" app:drawableStartCompat="@drawable/ic_c_download" android:drawablePadding="8dp" />
             <TextView android:id="@+id/update_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="启动时会自动检查新版本" />

@@ -229,6 +229,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         showPage(savedInstanceState?.getString(KEY_PAGE) ?: uiPage)
         // 首次打开主动申请定位权限；拒绝了也能正常浏览界面，只显示引导条
         maybeRequestLocationOnFirstLaunch()
+        // 首次启动 3 步向导：选角色 → 按角色串联必做授权 → 选连接方式（完成或跳过后不再出现）
+        if (savedInstanceState == null && !Prefs.onboardDone(this)) maybeShowOnboarding()
         // 自更新：每次启动自动检测（后台线程）+ 登记后台每小时定时检查（发现新版本发系统通知）
         UpdateCheckReceiver.schedule(this)
         val openUpdate = intent?.getBooleanExtra(UpdateCheckReceiver.EXTRA_OPEN_UPDATE, false) == true
@@ -652,6 +654,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<Button>(R.id.step_perm_btn)?.setOnClickListener { onPermissionBannerClick() }
         findViewById<Button>(R.id.step_mock_btn)?.setOnClickListener { act("mock") }
         findViewById<Button>(R.id.step_keep_btn)?.setOnClickListener { onKeepAliveStepClick() }
+        findViewById<Button>(R.id.btn_step_fix)?.setOnClickListener { runStepFix() }
         findViewById<LinearLayout>(R.id.step_header)?.setOnClickListener { toggleStepCard() }
         findViewById<LinearLayout>(R.id.step_header)?.let { UiFx.attachPress(it) }
 
@@ -783,8 +786,13 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     }
 
     // ---------------------------------------------------------------- 页面卡片折叠
-    /** 默认折叠的卡片：注入自检 / Shizuku 增强 / 命令行授权 / 信号链路状态 / 采样能力 / 本机局域网地址 */
-    private val collapsedCards = mutableSetOf("conn", "preset", "shizuku", "adb", "sat_link", "probe", "lan")
+    /**
+     * 默认折叠的低频卡片：
+     * - 首页：连接参数 / 本机局域网地址
+     * - 授权页：Shizuku 增强 / Root 注入 / 命令行授权（自检中心默认展开，方便第一次就找到自检）
+     * - 设置页：注入档案（高级选项，默认智能适配）
+     */
+    private val collapsedCards = mutableSetOf("conn", "shizuku", "root", "profile", "adb", "sat_link", "probe", "lan")
     private val collapsibleCards = ArrayList<CollapsibleCard>()
 
     private class CollapsibleCard(
@@ -804,7 +812,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             Triple("conn", R.id.conn_arrow, "card_conn"),
             Triple("preset", R.id.preset_arrow, "card_preset"),
             Triple("shizuku", R.id.shizuku_arrow, "card_shizuku"),
+            Triple("root", R.id.root_arrow, "card_root"),
             Triple("adb", R.id.adb_arrow, "card_adb"),
+            Triple("profile", R.id.profile_arrow, "card_profile"),
             Triple("sat_link", R.id.sat_link_arrow, "card_sat_link"),
             Triple("probe", R.id.probe_arrow, "card_probe"),
             Triple("lan", R.id.lan_arrow, "card_lan")
@@ -877,6 +887,36 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             if (title.text.toString() != wanted) title.text = wanted
             setGroupVisible(root, key, !collapsed)
         }
+        // 分组折叠后再按角色裁剪：收起的分组里不显示、展开时才恢复
+        applyRoleVisibility()
+    }
+
+    /**
+     * 按角色裁剪界面（P0）：
+     * - 发送端只负责采集发布：隐藏「注入档案 / 高级参数 / 接收注入频率 / 系统回读」；
+     * - 接收端只负责注入：隐藏「NMEA 输出 / 发送采样频率」；
+     * - 自检中心与授权项两端都保留（自检对发送端也可用来确认注入通道）。
+     */
+    private fun applyRoleVisibility() {
+        val receive = uiRole == "receiver"
+        // 首页：系统回读校验只对接收端有意义
+        findViewById<View>(R.id.verify_line)?.visibility = if (receive) View.VISIBLE else View.GONE
+        // 设置页：注入档案 / 高级参数只在接收端显示（仍需尊重所属分组的折叠状态）
+        val injectOpen = "group_inject" !in collapsedGroups
+        val dataOpen = "group_data" !in collapsedGroups
+        findViewById<View>(R.id.card_profile)?.visibility =
+            if (receive && injectOpen) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.card_advanced)?.visibility =
+            if (receive && injectOpen) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.card_nmea)?.visibility =
+            if (!receive && dataOpen) View.VISIBLE else View.GONE
+        // 定位频率：发送端只显示「发送采样」，接收端只显示「接收注入」
+        for (id in intArrayOf(R.id.sample_label, R.id.sample_hint, R.id.sample)) {
+            findViewById<View>(id)?.visibility = if (receive) View.GONE else View.VISIBLE
+        }
+        for (id in intArrayOf(R.id.inject_label, R.id.inject)) {
+            findViewById<View>(id)?.visibility = if (receive) View.VISIBLE else View.GONE
+        }
     }
 
     private fun setGroupVisible(v: View, tag: String, visible: Boolean) {
@@ -913,6 +953,25 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             if (changed) UiFx.animatePageIn(page)
         }
         docks[key]?.let { id -> findViewById<LinearLayout>(id)?.let { if (changed) UiFx.bounce(it) } }
+        if (changed) maybeShowPageHint(key)
+    }
+
+    /**
+     * 各页签首次进入的一次性说明（P2）：只在向导完成后提示，每页只显示一次。
+     * 用轻量 Toast 而不是常驻条，避免老用户每次都被占位置。
+     */
+    private fun maybeShowPageHint(key: String) {
+        if (!Prefs.onboardDone(this)) return
+        if (Prefs.pageHintSeen(this, key)) return
+        val msg = when (key) {
+            "sat" -> "卫星页：看本机与对端的卫星信号；没有数据说明发送端还没连上"
+            "access" -> "授权页：① 必需授权在最上面；② 增强与 ③ 自检中心按需展开"
+            "settings" -> "设置页：定位频率与外观；注入档案等低频项已折叠，点标题展开"
+            "about" -> "关于页：这里有名 3 步上手与发送端 / 接收端功能地图"
+            else -> return
+        }
+        Prefs.markPageHintSeen(this, key)
+        toast(msg)
     }
 
     private fun setSwitch(id: Int, on: Boolean) {
@@ -1767,9 +1826,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<TextView>(R.id.action_title).text =
             if (receive) "接收另一台手机的定位" else "共享此设备的位置"
         findViewById<TextView>(R.id.action_hint).text = if (receive)
-            "需先把本机设为模拟位置应用，详见「开始前检查」。"
+            "三步开始：① 在下方「开始前检查」完成模拟位置授权（已 Root 可在「授权」页免开发者选项）→ ② 与发送端连同一 Wi-Fi / 热点 → ③ 点「开始接收」。"
         else
-            "两台设备连接同一 Wi-Fi 或热点，并使用相同房间码。"
+            "三步开始：① 与接收端连同一 Wi-Fi / 热点 → ② 在「连接参数」确认房间码一致 → ③ 点「开始发送」。"
         // 切换角色时主标题淡入，给一个柔和的「内容已切换」反馈
         findViewById<TextView>(R.id.action_title)?.apply {
             animate().cancel()
@@ -1805,6 +1864,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             alpha = if (camera) 1f else 0.6f
         }
         applyModeUi(currentLink())
+        applyRoleVisibility()
         renderStepCard()
         renderHeroSteps()
         // 角色/运行态变化后同步一次锁定状态（运行中禁用发送/接收切换）
@@ -1846,6 +1906,220 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         }
         if (roleChanged) refreshRoleUi()
         return roleChanged
+    }
+
+    // ---------------------------------------------------------------- 首次启动 3 步向导
+    /** 向导弹窗仍在显示时的刷新回调（授权状态变化后重建当前步骤） */
+    private var onboardingRefresh: (() -> Unit)? = null
+
+    /** 首次启动弹出 3 步向导；完成或跳过后写入标记，不再出现 */
+    private fun maybeShowOnboarding() {
+        if (isFinishing || isDestroyed) return
+        if (Prefs.onboardDone(this)) return
+        try {
+            showOnboardingDialog()
+        } catch (t: Throwable) {
+            Log.w(TAG, "onboarding dialog failed", t)
+        }
+    }
+
+    /**
+     * 3 步向导：
+     * 1) 选角色（发送端 / 接收端）；
+     * 2) 按角色串联必做授权（定位权限 → 接收端的模拟位置授权，可改用 Root）；
+     * 3) 选连接方式（局域网推荐 / 安卓蓝牙 / 通用蓝牙 BLE）。
+     */
+    private fun showOnboardingDialog() {
+        val dp = resources.displayMetrics.density
+        fun px(v: Int) = (v * dp).toInt()
+        var step = 1
+        var chosenRole = if (restoreLastRole() == "receiver") "receiver" else "sender"
+        var chosenLink = Prefs.loadLink(this).ifBlank { "udp" }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(px(20), px(16), px(20), px(8))
+        }
+        val scroll = android.widget.ScrollView(this).apply { addView(container) }
+
+        lateinit var dialog: AlertDialog
+
+        fun heading(text: String) {
+            container.addView(TextView(this).apply {
+                this.text = text
+                textSize = 18f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, R.color.text_primary))
+                setPadding(0, px(8), 0, px(2))
+            })
+        }
+
+        fun para(text: String, warn: Boolean = false) {
+            container.addView(TextView(this).apply {
+                this.text = text
+                textSize = 13f
+                setTextColor(ContextCompat.getColor(context, if (warn) R.color.warn else R.color.text_secondary))
+                setLineSpacing(px(2).toFloat(), 1f)
+                setPadding(0, px(4), 0, px(4))
+            })
+        }
+
+        fun optionRow(title: String, desc: String, selected: Boolean, onClick: () -> Unit): LinearLayout {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(px(14), px(12), px(14), px(12))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = px(10) }
+                setBackgroundResource(if (selected) R.drawable.bg_option_selected else R.drawable.bg_option_normal)
+                isClickable = true
+                setOnClickListener { onClick() }
+            }
+            UiFx.attachPress(row)
+            row.addView(TextView(this).apply {
+                text = title
+                textSize = 15f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(ContextCompat.getColor(context, if (selected) R.color.brand else R.color.text_primary))
+            })
+            row.addView(TextView(this).apply {
+                text = desc
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(context, R.color.text_secondary))
+                setPadding(0, px(4), 0, 0)
+                setLineSpacing(px(2).toFloat(), 1f)
+            })
+            return row
+        }
+
+        fun render() {
+            container.removeAllViews()
+            container.addView(TextView(this).apply {
+                text = "新手引导 · 第 $step / 3 步"
+                textSize = 12f
+                setTextColor(ContextCompat.getColor(context, R.color.brand))
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            when (step) {
+                1 -> {
+                    heading("这台设备是哪一端？")
+                    para("选好后界面只显示这一端需要的东西，另一端的设置会自动收起，随时可在首页顶部切换。")
+                    container.addView(optionRow(
+                        "发送端（手机有 GPS）", "把这台设备的位置发出去，给接收端注入使用",
+                        chosenRole == "sender"
+                    ) { chosenRole = "sender"; render() })
+                    container.addView(optionRow(
+                        "接收端（车机 / 平板）", "接收另一台设备的定位，注入给导航 / 地图使用",
+                        chosenRole == "receiver"
+                    ) { chosenRole = "receiver"; render() })
+                }
+                2 -> {
+                    heading("完成必需的授权")
+                    para("授权完成后回到本向导状态会自动刷新；也可以稍后在首页「开始前检查」里一键修复。")
+                    val permOk = hasLocationPermission()
+                    container.addView(optionRow(
+                        if (permOk) "① 精确定位权限 · 已完成" else "① 精确定位权限 · 待授权",
+                        if (permOk) "已获得精确定位权限"
+                        else "发送与接收都需要精确定位；点这里弹出系统授权框",
+                        permOk
+                    ) {
+                        if (!permOk) withPermission { onboardingRefresh?.invoke() }
+                    })
+                    if (chosenRole == "receiver") {
+                        val mockOk = mockAccessOk()
+                        container.addView(optionRow(
+                            if (mockOk) "② 模拟位置授权 · 已完成" else "② 模拟位置授权 · 待授权",
+                            if (mockOk) "本应用已是模拟位置信息应用"
+                            else "点这里跳到开发者选项 → 选择模拟位置信息应用（已 Root 可稍后在「授权」页用 Root 注入免开发者选项）",
+                            mockOk
+                        ) {
+                            if (!mockOk) act("mock")
+                        })
+                    } else {
+                        container.addView(optionRow(
+                            "② 无需模拟位置授权", "发送端只负责采集并发送位置，不需要开发者选项",
+                            true
+                        ) {})
+                    }
+                }
+                else -> {
+                    heading("两台设备怎么连接？")
+                    para("两端选同一种连接方式。局域网最简单：连同一个 Wi-Fi 或热点即可。")
+                    container.addView(optionRow(
+                        "局域网（推荐）", "同一 Wi-Fi 或热点，两端填相同房间码；跨设备最稳",
+                        chosenLink == "udp"
+                    ) { chosenLink = "udp"; render() })
+                    container.addView(optionRow(
+                        "安卓蓝牙", "两台都是安卓，配对后直连，不需要网络",
+                        chosenLink == "rfcomm"
+                    ) { chosenLink = "rfcomm"; render() })
+                    container.addView(optionRow(
+                        "通用蓝牙 BLE", "iPhone / 鸿蒙等作为发送端时选它（安卓接收端选此项）",
+                        chosenLink == "ble"
+                    ) { chosenLink = "ble"; render() })
+                    para("完成后会保存角色与连接方式，进入首页按提示即可开始。", warn = false)
+                }
+            }
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).text = if (step == 3) "完成" else "下一步"
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).text = if (step == 3) "跳过" else "跳过引导"
+        }
+
+        dialog = AlertDialog.Builder(this)
+            .setView(scroll)
+            .setCancelable(false)
+            .setPositiveButton("下一步", null)
+            .setNegativeButton("跳过引导") { _, _ ->
+                Prefs.setOnboardDone(this, true)
+                toast("可随时在首页「开始前检查」与「授权」页完成设置")
+            }
+            .create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (step < 3) {
+                    step += 1
+                    render()
+                } else {
+                    finishOnboarding(chosenRole, chosenLink, dialog)
+                }
+            }
+            render()
+        }
+        onboardingRefresh = {
+            if (dialog.isShowing) {
+                try { render() } catch (_: Throwable) {}
+            }
+        }
+        dialog.setOnDismissListener { onboardingRefresh = null }
+        dialog.show()
+    }
+
+    /** 向导完成：保存角色与连接方式并立即反映到主界面 */
+    private fun finishOnboarding(role: String, link: String, dialog: AlertDialog) {
+        Prefs.setOnboardDone(this, true)
+        uiRole = role
+        Prefs.saveLastRole(this, if (role == "receiver") Role.RECEIVER.name else Role.SENDER.name)
+        uiBinding = true
+        try {
+            findViewById<RadioGroup>(R.id.role).check(if (role == "receiver") R.id.role_receive else R.id.role_send)
+            findViewById<RadioGroup>(R.id.mode).check(
+                when (link) {
+                    "rfcomm" -> R.id.mode_bt
+                    "ble" -> R.id.mode_ble
+                    else -> R.id.mode_lan
+                }
+            )
+        } finally {
+            uiBinding = false
+        }
+        Prefs.saveLink(this, link)
+        useBt = link != "udp"
+        Prefs.saveUseBt(this, useBt)
+        applyModeUi(link)
+        refreshRoleUi()
+        publishConfig()
+        try { dialog.dismiss() } catch (_: Throwable) {}
+        toast(if (role == "receiver") "已设为接收端：按首页提示完成检查即可开始接收" else "已设为发送端：按首页提示即可开始发送")
     }
 
     // ---------------------------------------------------------------- 权限引导
@@ -2022,6 +2296,89 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         if (requiredOk && !lastStepAllOk) stepUserCollapsed = null
         lastStepAllOk = requiredOk
         applyStepCardState(requiredOk, pending, keepAlive)
+        updateStepFixUi()
+    }
+
+    /** 「一键修复」当前待执行的动作：未完成项变化时重新计算 */
+    private var stepFixAction: (() -> Unit)? = null
+
+    /**
+     * 开始前检查的「一键修复」：
+     * - 明确写出当前卡住的原因（缺定位权限 / 缺模拟位置授权）；
+     * - 右侧只给一个可点按钮，点了直接做对应的事（弹权限框 / 跳模拟位置设置 / 用 Root 代授权）。
+     * 必选项完成 + 保活开启后整条隐藏。
+     */
+    private fun updateStepFixUi() {
+        val fixText = findViewById<TextView>(R.id.step_fix_text) ?: return
+        val btn = findViewById<Button>(R.id.btn_step_fix) ?: return
+        val receiver = uiRole == "receiver"
+        val permOk = hasLocationPermission()
+        val mockOk = mockAccessOk()
+        var cause = ""
+        var label = ""
+        var action: (() -> Unit)? = null
+        when {
+            !permOk -> {
+                cause = "待修复：还没有授予「精确定位」权限，点右侧按钮会弹出系统授权框。"
+                label = "一键授权定位"
+                action = { onPermissionBannerClick() }
+            }
+            receiver && !mockOk -> {
+                if (Prefs.loadRootEnabled(this) && RootHelper.isGranted()) {
+                    cause = "待修复：已获得 Root 权限，但还没有用它打开模拟位置。"
+                    label = "用 Root 一键授权"
+                    action = { rootGrantMockOnce() }
+                } else {
+                    cause = "待修复：还没有把本应用设为「模拟位置信息应用」。"
+                    label = "去选择模拟位置应用"
+                    action = { act("mock") }
+                }
+            }
+        }
+        stepFixAction = action
+        if (action == null) {
+            if (fixText.visibility != View.GONE) fixText.visibility = View.GONE
+            if (btn.visibility != View.GONE) btn.visibility = View.GONE
+            return
+        }
+        if (fixText.text.toString() != cause) fixText.text = cause
+        if (btn.text.toString() != label) btn.text = label
+        if (fixText.visibility != View.VISIBLE) fixText.visibility = View.VISIBLE
+        if (btn.visibility != View.VISIBLE) btn.visibility = View.VISIBLE
+    }
+
+    private fun runStepFix() {
+        val action = stepFixAction
+        if (action == null) {
+            toast("当前没有需要修复的项目")
+            return
+        }
+        action()
+    }
+
+    /** 已获 Root 时的一键修复：用 Root 直接授予模拟位置权限，不再跳开发者选项 */
+    private fun rootGrantMockOnce() {
+        toast("正在用 Root 授权模拟位置…")
+        thread {
+            val ok = try {
+                RootOps.grantMockLocation(packageName, 5_000L) == true
+            } catch (_: Throwable) {
+                false
+            }
+            uiHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                if (ok) {
+                    LinkBus.log("已用 Root 授予模拟位置权限（一键修复）")
+                    toast("已用 Root 授予模拟位置权限")
+                } else {
+                    toast("Root 授权模拟位置失败：请到「授权」页 → Root 注入卡片重新检测授权")
+                }
+                refreshRootUi()
+                publishChecks()
+                renderStepCard()
+                renderHeroSteps()
+            }
+        }
     }
 
     /** 应用「开始前检查」折叠状态与摘要徽章 */
@@ -3992,6 +4349,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         // 服务刚 stopSelf、或状态尚未置位的窗口里会误拆服务正在用的 provider，
         // 导致注入突然失效。Activity 不参与 provider 生命周期。
         if (hasLocationPermission()) satMonitor.start()
+        // 从系统授权/设置页回来时，若首次向导仍停在第 2 步，刷新授权状态
+        onboardingRefresh?.invoke()
     }
 
     override fun onPause() {
