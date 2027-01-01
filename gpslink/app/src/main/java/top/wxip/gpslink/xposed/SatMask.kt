@@ -115,15 +115,20 @@ object SatMask {
         fakeStatus = try {
             allocateWithoutCtor(cls)
         } catch (t: Throwable) {
-            XposedBridge.log("$TAG: allocate GnssStatus failed: ${t.message}")
-            null
+            // Unsafe 被 ROM 拦截时再用构造器兜底（各版本构造参数不同，用默认值填充）
+            try {
+                allocateWithCtor(cls)
+            } catch (t2: Throwable) {
+                XposedBridge.log("$TAG: allocate GnssStatus failed: ${t.message} / ${t2.message}")
+                null
+            }
         }
         val boolGetters = setOf("usedInFix", "hasAlmanacData", "hasEphemerisData", "hasCarrierFrequencyHz")
         val floatGetters = setOf(
             "getCn0DbHz", "getBasebandCn0DbHz", "getElevationDegrees", "getAzimuthDegrees", "getCarrierFrequencyHz"
         )
         val intGetters = setOf("getSvid", "getConstellationType")
-        for (m in cls.declaredMethods) {
+        for (m in allDeclaredMethods(cls)) {
             val n = m.name
             try {
                 when {
@@ -137,9 +142,18 @@ object SatMask {
         }
     }
 
+    /** 任意一次 getter 调用时，若还没有可派发的空壳实例，就把真实 GnssStatus 实例（thisObject）留作兜底 */
+    private fun rememberStatus(param: XC_MethodHook.MethodHookParam) {
+        if (fakeStatus == null) {
+            val self = param.thisObject
+            if (self != null) fakeStatus = self
+        }
+    }
+
     private fun hookCount(m: Method) {
         XposedBridge.hookMethod(m, object : XC_MethodHook() {
             override fun beforeHookedMethod(param: XC_MethodHook.MethodHookParam) {
+                rememberStatus(param)
                 val list = sats
                 if (list.isNotEmpty()) param.setResult(list.size)
             }
@@ -198,6 +212,7 @@ object SatMask {
     }
 
     private fun indexOf(param: XC_MethodHook.MethodHookParam, size: Int): Int? {
+        rememberStatus(param)
         val idx = (param.args.firstOrNull() as? Number)?.toInt() ?: return null
         return if (idx in 0 until size) idx else null
     }
@@ -210,7 +225,7 @@ object SatMask {
         } catch (_: Throwable) {
             return
         }
-        for (m in cls.declaredMethods) {
+        for (m in allDeclaredMethods(cls)) {
             try {
                 when (m.name) {
                     "registerGnssStatusCallback" -> XposedBridge.hookMethod(m, object : XC_MethodHook() {
@@ -280,7 +295,9 @@ object SatMask {
             XposedBridge.hookMethod(target, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: XC_MethodHook.MethodHookParam) {
                     if (dispatching.get() == true) return
-                    if (sats.isNotEmpty()) param.setResult(null)
+                    // 只有在「有模拟卫星数据 + 能派发假回调（fakeStatus 可用）」时才吞掉真实回调，
+                    // 否则放行，避免极端 ROM 下两边都没有回调导致 GPS Test 一片空白
+                    if (sats.isNotEmpty() && fakeStatus != null) param.setResult(null)
                 }
             })
         } catch (t: Throwable) {
@@ -406,6 +423,47 @@ object SatMask {
     }
 
     // ---------------------------------------------------------------- 工具
+
+    /** 遍历类本身及所有父类的声明方法（个别 ROM 把 registerGnssStatusCallback 放在父类/实现类） */
+    private fun allDeclaredMethods(cls: Class<*>): List<Method> {
+        val out = ArrayList<Method>()
+        var c: Class<*>? = cls
+        while (c != null && c != Any::class.java) {
+            try {
+                out.addAll(c.declaredMethods)
+            } catch (_: Throwable) {
+            }
+            c = c.superclass
+        }
+        return out
+    }
+
+    /** Unsafe 不可用时的构造器兜底：选参数最少的构造器，用 0/false/空数组填充 */
+    private fun allocateWithCtor(cls: Class<*>): Any {
+        val ctors = cls.declaredConstructors.sortedBy { it.parameterTypes.size }
+        for (ctor in ctors) {
+            try {
+                ctor.isAccessible = true
+                val args = ctor.parameterTypes.map { t ->
+                    when {
+                        t == Int::class.javaPrimitiveType -> 0
+                        t == Long::class.javaPrimitiveType -> 0L
+                        t == Float::class.javaPrimitiveType -> 0f
+                        t == Double::class.javaPrimitiveType -> 0.0
+                        t == Boolean::class.javaPrimitiveType -> false
+                        t == Short::class.javaPrimitiveType -> 0.toShort()
+                        t == Byte::class.javaPrimitiveType -> 0.toByte()
+                        t == Char::class.javaPrimitiveType -> '\u0000'
+                        t.isArray -> java.lang.reflect.Array.newInstance(t.componentType, 0)
+                        else -> throw IllegalArgumentException("unsupported ctor param $t")
+                    }
+                }.toTypedArray()
+                return ctor.newInstance(*args)
+            } catch (_: Throwable) {
+            }
+        }
+        throw IllegalStateException("no usable GnssStatus constructor")
+    }
 
     /** 用 sun.misc.Unsafe.allocateInstance 造一个不跑构造器的 GnssStatus 空壳（所有 getter 已被 hook） */
     private fun allocateWithoutCtor(cls: Class<*>): Any {

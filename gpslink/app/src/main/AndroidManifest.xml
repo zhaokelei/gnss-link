@@ -131,6 +131,11 @@
             android:label="本机导航能力检测"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode" />
 
+        <!-- 后台定时检查更新：AlarmManager 每小时触发一次，发现新版本发通知（不依赖 App 在前台） -->
+        <receiver
+            android:name=".service.UpdateCheckReceiver"
+            android:exported="false" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

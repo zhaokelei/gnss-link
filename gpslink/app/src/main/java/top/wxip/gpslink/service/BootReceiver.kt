@@ -32,6 +32,9 @@ class BootReceiver : BroadcastReceiver() {
             action != Intent.ACTION_MY_PACKAGE_REPLACED
         ) return
 
+        // 开机后重新登记后台定时检查更新（AlarmManager 在重启后需要重设）
+        UpdateCheckReceiver.schedule(context)
+
         if (!Prefs.loadAutoStart(context)) return
         if (!hasLocation(context)) {
             LinkBus.log("开机自启已跳过：缺少定位权限")

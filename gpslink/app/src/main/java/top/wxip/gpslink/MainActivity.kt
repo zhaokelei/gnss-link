@@ -59,6 +59,7 @@ import top.wxip.gpslink.mock.ShizukuHelper
 import top.wxip.gpslink.mock.ShizukuOps
 import top.wxip.gpslink.service.ReceiveService
 import top.wxip.gpslink.service.SendService
+import top.wxip.gpslink.service.UpdateCheckReceiver
 import top.wxip.gpslink.transport.BleServer
 import top.wxip.gpslink.ui.OverlayHud
 import java.io.File
@@ -228,6 +229,15 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         showPage(savedInstanceState?.getString(KEY_PAGE) ?: uiPage)
         // 首次打开主动申请定位权限；拒绝了也能正常浏览界面，只显示引导条
         maybeRequestLocationOnFirstLaunch()
+        // 自更新：每次启动自动检测（后台线程）+ 登记后台每小时定时检查（发现新版本发系统通知）
+        UpdateCheckReceiver.schedule(this)
+        val openUpdate = intent?.getBooleanExtra(UpdateCheckReceiver.EXTRA_OPEN_UPDATE, false) == true
+        if (openUpdate) intent?.removeExtra(UpdateCheckReceiver.EXTRA_OPEN_UPDATE)
+        if (savedInstanceState == null) {
+            uiHandler.postDelayed({
+                if (!isFinishing && !isDestroyed) checkUpdate(auto = true)
+            }, if (openUpdate) 600L else 1200L)
+        }
         // 启动 App 后自动运行（独立开关）：只冷启动触发一次，等界面配置加载完再启动
         if (savedInstanceState == null && Prefs.loadAutoLaunch(this)) {
             uiHandler.postDelayed({ if (!isFinishing && !isDestroyed) maybeAutoStartOnLaunch() }, 800L)
@@ -245,6 +255,18 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         super.onSaveInstanceState(outState)
         outState.putString(KEY_PAGE, uiPage)
         outState.putString(KEY_ROLE, uiRole)
+    }
+
+    /** 点击「发现新版本」系统通知回到界面：自动检查并弹更新对话框 */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(UpdateCheckReceiver.EXTRA_OPEN_UPDATE, false)) {
+            intent.removeExtra(UpdateCheckReceiver.EXTRA_OPEN_UPDATE)
+            uiHandler.postDelayed({
+                if (!isFinishing && !isDestroyed) checkUpdate(auto = true)
+            }, 500L)
+        }
     }
 
     // ---------------------------------------------------------------- 原生界面
@@ -2984,17 +3006,18 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 }
                 val ok = d.optBoolean("ok", true)
                 val skipped = d.optBoolean("skipped", false)
+                val auto = d.optBoolean("auto", false)
                 val latest = d.optString("latest")
                 val cur = d.optString("current")
+                val hint = findViewById<TextView>(R.id.update_hint)
                 when {
-                    !ok && skipped ->
-                        findViewById<TextView>(R.id.update_hint).text = "当前系统版本不支持应用内更新，请手动下载新版"
-                    !ok || latest.isBlank() ->
-                        findViewById<TextView>(R.id.update_hint).text = "检查更新失败：请检查网络后重试"
-                    latest == cur ->
-                        findViewById<TextView>(R.id.update_hint).text = "已是最新版本 v$cur"
+                    // 启动自动检查失败/超时保持安静，不打扰用户；只有手动检查才写失败提示
+                    !ok && skipped -> if (!auto) hint?.text = "当前系统版本不支持应用内更新，请手动下载新版"
+                    !ok || latest.isBlank() -> if (!auto) hint?.text = "检查更新失败：请检查网络后重试"
+                    latest == cur -> if (!auto) hint?.text = "已是最新版本 v$cur"
+                    skipped && auto -> hint?.text = "发现新版本 v$latest（已跳过此版本，不再自动提示）"
                     else -> {
-                        findViewById<TextView>(R.id.update_hint).text = "发现新版本 v$latest"
+                        hint?.text = "发现新版本 v$latest"
                         showUpdateDialog(d.optString("tag"), latest, d.optLong("size") / 1048576.0)
                     }
                 }
@@ -3714,86 +3737,54 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         return false
     }
 
-    /** 永久跳过某个 tag：写入本地偏好，后续启动不再提示 */
+    /** 永久跳过某个 tag：写入本地偏好，后续启动与后台通知都不再提醒（仍可手动检查更新） */
     private fun skipVersion(tag: String) {
         if (tag.isBlank()) return
-        updatePrefs.edit().putString("skipped_tag", tag).apply()
-        LinkBus.log("已跳过版本 $tag，不再提示")
+        UpdateChecker.skip(this, tag)
+        try {
+            androidx.core.app.NotificationManagerCompat.from(this).cancel(UpdateCheckReceiver.NOTIF_ID)
+        } catch (_: Throwable) {
+        }
+        LinkBus.log("已跳过版本 $tag，不再自动提示（仍可在关于页手动检查更新）")
     }
 
-    private fun checkUpdate() {
+    /**
+     * 检查更新：启动时自动调用（auto=true，静默失败、尊重「跳过此版本」），也可手动点「检查更新」。
+     * 网络请求在后台线程，结果通过 update-check 事件回到界面。
+     */
+    private fun checkUpdate(auto: Boolean = false) {
         // 低版本用 file:// 安装 APK 会失败，这类老设备也基本不联网更新，直接跳过自更新
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
             Log.i(TAG, "系统版本过低（<24），跳过自更新检查")
-            emit("update-check", JSONObject()
-                .put("ok", false)
-                .put("tag", "")
-                .put("latest", "")
-                .put("current", currentVersion)
-                .put("size", 0)
-                .put("needUpdate", false)
-                .put("skipped", true)
-                .put("notes", ""))
+            if (!auto) {
+                emit("update-check", JSONObject()
+                    .put("ok", false)
+                    .put("tag", "")
+                    .put("latest", "")
+                    .put("current", currentVersion)
+                    .put("size", 0)
+                    .put("needUpdate", false)
+                    .put("skipped", true)
+                    .put("notes", "")
+                    .put("auto", false))
+            }
             return
         }
         thread {
-            try {
-                // 版本号与安装包名由发布流程写在更新日志头部，这里直接读它
-                val conn = open(logUrl())
-                if (conn.responseCode != HttpURLConnection.HTTP_OK) return@thread
-                val log = conn.inputStream.bufferedReader().use { it.readText() }
-                conn.disconnect()
-
-                val latestVer = Regex("最新版本[：:]\\s*([0-9][0-9.]*)")
-                    .find(log)?.groupValues?.get(1)?.trim()
-                    ?.takeIf { it.isNotEmpty() } ?: return@thread
-                val apkName = Regex("安装包[：:]\\s*(\\S+\\.apk)")
-                    .find(log)?.groupValues?.get(1)?.trim()
-                    ?.takeIf { it.isNotEmpty() } ?: "gnss-link-$latestVer.apk"
-                val notes = extractNotes(log, latestVer)
-
-                // 体积靠 HEAD 取，拿不到就留 0，前端会退化成「立即更新」
-                val apkSize = runCatching {
-                    val head = URL("$BASE_URL/$apkName").openConnection() as HttpURLConnection
-                    head.requestMethod = "HEAD"
-                    head.connectTimeout = 12000
-                    head.readTimeout = 12000
-                    head.setRequestProperty("User-Agent", UPDATER_UA)
-                    head.connect()
-                    val len = head.getHeaderField("Content-Length")?.toLongOrNull() ?: 0L
-                    head.disconnect()
-                    len
-                }.getOrDefault(0L)
-
-                val tag = "v$latestVer"
-                val skipped = updatePrefs.getString("skipped_tag", "") == tag
-                val needUpdate = newerVersion(latestVer, currentVersion) && !skipped
-                runOnUiThread {
-                    lastApkName = apkName
-                    lastApkSize = apkSize
-                    emit("update-check", JSONObject()
-                        .put("ok", true)
-                        .put("tag", tag)
-                        .put("latest", latestVer)
-                        .put("current", currentVersion)
-                        .put("size", apkSize)
-                        .put("needUpdate", needUpdate)
-                        .put("skipped", skipped)
-                        .put("notes", notes))
-                }
-            } catch (_: Throwable) {
-                // 服务器不可达、超时、内容格式异常：回一个空结果，让手动检查的按钮能复位
-                runOnUiThread {
-                    emit("update-check", JSONObject()
-                        .put("ok", false)
-                        .put("tag", "")
-                        .put("latest", "")
-                        .put("current", currentVersion)
-                        .put("size", 0)
-                        .put("needUpdate", false)
-                        .put("skipped", false)
-                        .put("notes", ""))
-                }
+            val r = UpdateChecker.fetch(this)
+            runOnUiThread {
+                lastApkName = r.apkName
+                lastApkSize = r.size
+                emit("update-check", JSONObject()
+                    .put("ok", r.ok)
+                    .put("tag", r.tag)
+                    .put("latest", r.latest)
+                    .put("current", r.current)
+                    .put("size", r.size)
+                    .put("needUpdate", r.needUpdate)
+                    .put("skipped", r.skipped)
+                    .put("notes", r.notes)
+                    .put("auto", auto))
             }
         }
     }
@@ -3988,6 +3979,9 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         syncOverlay()
         probeRootIfEnabled()
         lspChecked = false
+        probeLspRootAsync()
+        uiHandler.removeCallbacks(moduleWatch)
+        uiHandler.postDelayed(moduleWatch, 1000L)
         publishBtLabel()
         // 网络可能在后台期间变化（连上/断开 Wi-Fi、开热点），回到前台刷新本机地址列表
         renderLanAddrs(true)
@@ -4002,6 +3996,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
 
     override fun onPause() {
         resumed = false
+        uiHandler.removeCallbacks(moduleWatch)
         persistUiInputs()
         satMonitor.stop()
         syncOverlay()
@@ -4326,13 +4321,19 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             isEnabled = granted
             alpha = if (granted) 1f else 0.5f
         }
-        // LSPosed 模块提示：装了 LSPosed 管理器时提示去启用并勾选作用域（点这行可直接打开）
-        val lsp = lspCached()
-        renderModuleState(modState = findViewById(R.id.root_module_state), lsp = lsp)
-        findViewById<TextView>(R.id.root_lsposed_hint)?.text = if (lsp != null)
-            "已检测到 LSPosed 管理器。本应用内置 LSPosed 模块：在 LSPosed「模块」中启用 GNSS Link，并把需要伪装的导航/地图/GPS Test App 勾进作用域（只勾需要的即可，不建议全选，如高德、高德车机版、百度、腾讯、Google 地图），强行停止目标 App 后即可隐藏 isMock 标记并把真实卫星数据同步给它们，让它们把注入位置当成真实 GPS 并显示卫星。点此打开 LSPosed 管理器。"
-        else
-            "本应用同时是 LSPosed 模块：设备装有 LSPosed 时，在 LSPosed 管理器中启用「GNSS Link」并勾选需要伪装的导航/地图/GPS Test App（作用域，只勾需要的即可，不建议全选），即可隐藏 isMock 标记并把真实卫星数据同步给它们，让它们把注入位置当成真实 GPS 并显示卫星。"
+        // LSPosed 模块提示：装了 LSPosed 管理器时提示去启用并勾选作用域（点这行可直接打开）；
+        // 管理器被隐藏/改名时用 Root 兜底探测（lspRootDetected），保证任何 root+模块设备都能识别
+        val lspPkg = lspCached()
+        val lspInstalled = lspPkg != null || lspRootDetected
+        renderModuleState(modState = findViewById(R.id.root_module_state), lspInstalled = lspInstalled)
+        findViewById<TextView>(R.id.root_lsposed_hint)?.text = when {
+            lspPkg != null ->
+                "已检测到 LSPosed 管理器。本应用内置 LSPosed 模块：在 LSPosed「模块」中启用 GNSS Link，并把需要伪装的导航/地图/GPS Test App 勾进作用域（只勾需要的即可，不建议全选，如高德、高德车机版、百度、腾讯、Google 地图），强行停止目标 App 后即可隐藏 isMock 标记并把真实卫星数据同步给它们，让它们把注入位置当成真实 GPS 并显示卫星。点此打开 LSPosed 管理器。"
+            lspRootDetected ->
+                "已通过 Root 检测到 LSPosed 已安装（管理器可能被隐藏或改名）。本应用内置 LSPosed 模块：请在 LSPosed 中启用「GNSS Link」并勾选需要伪装的导航 / 地图 / GPS Test App（作用域，只勾需要的即可，不建议全选），强行停止并重开目标应用后即可隐藏 isMock 并同步真实卫星数据。"
+            else ->
+                "本应用同时是 LSPosed 模块：设备装有 LSPosed 时，在 LSPosed 管理器中启用「GNSS Link」并勾选需要伪装的导航/地图/GPS Test App（作用域，只勾需要的即可，不建议全选），即可隐藏 isMock 标记并把真实卫星数据同步给它们，让它们把注入位置当成真实 GPS 并显示卫星。"
+        }
     }
 
     /**
@@ -4448,6 +4449,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 if (ok) {
                     LinkBus.log("Root 授权成功（uid=0）")
                     toast("Root 授权成功")
+                    probeLspRootAsync()
                 } else {
                     val why = RootHelper.lastError ?: "未获得 root 权限"
                     LinkBus.log("Root 授权失败：$why")
@@ -4560,6 +4562,7 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
             SatMirrorServer.start { pkg ->
                 val who = if (pkg == packageName) "GNSS Link 自身进程" else pkg
                 LinkBus.log("LSPosed 模块已接入：$who（isMock 隐藏与卫星数据同步已生效）")
+                uiHandler.post { if (!isFinishing && !isDestroyed) refreshRootUi() }
             }
         } catch (_: Throwable) {
         }
@@ -4568,6 +4571,21 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     /** LSPosed 管理器包名缓存：Root 卡片随状态流刷新时不必反复查 PackageManager；回到前台清缓存重查 */
     private var lspChecked = false
     private var lspPkgCache: String? = null
+
+    /** Root 兜底探测结果：LSPosed 已安装（管理器隐藏/改名时 PackageManager 查不到，但 /data/adb/lspd 等文件在） */
+    @Volatile
+    private var lspRootDetected = false
+    @Volatile
+    private var lspRootProbed = false
+
+    /** 访问授权页时每秒刷新 Root/模块状态（模块接入/断开、Root 探测结果都能及时反映，不依赖服务运行） */
+    private val moduleWatch = object : Runnable {
+        override fun run() {
+            if (!resumed || isFinishing || isDestroyed) return
+            if (uiPage == "access") refreshRootUi()
+            uiHandler.postDelayed(this, 1000L)
+        }
+    }
 
     private fun lspCached(): String? {
         if (!lspChecked) {
@@ -4578,12 +4596,39 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     }
 
     /**
+     * Root 兜底探测 LSPosed 是否安装：部分设备把管理器隐藏/改名（防检测），PackageManager 查不到，
+     * 但 root 下 /data/adb/lspd 或 /data/adb/modules 里的 lsposed 模块目录一定存在。
+     */
+    private fun probeLspRootAsync() {
+        if (lspRootProbed || lspRootDetected) return
+        if (!RootHelper.isGranted()) return
+        lspRootProbed = true
+        thread {
+            val found = try {
+                val r = RootHelper.run(
+                    "ls /data/adb/lspd 2>/dev/null; " +
+                        "ls -d /data/adb/modules/*lsposed* /data/adb/modules/*LSPosed* 2>/dev/null; " +
+                        "ls -d /data/adb/modules/*zygisk*lsposed* 2>/dev/null",
+                    3000L
+                )
+                !r?.second.isNullOrBlank()
+            } catch (_: Throwable) {
+                false
+            }
+            if (found) {
+                lspRootDetected = true
+                uiHandler.post { if (!isFinishing && !isDestroyed) refreshRootUi() }
+            }
+        }
+    }
+
+    /**
      * 模块运行状态（正常 / 待接入 / 未检测到 LSPosed），显示在 Root 注入卡片里：
      *  - 正常：LSPosed 模块已在某个目标应用进程接入卫星镜像（发过 HELLO），isMock 隐藏与卫星同步真实生效；
      *  - 待接入：装了 LSPosed 管理器，但还没有目标应用被注入（多半是升级模块后没重启目标应用，或没勾作用域）；
      *  - 未检测到：没有 LSPosed 管理器，仅 Root 注入生效。
      */
-    private fun renderModuleState(modState: android.widget.TextView?, lsp: String?) {
+    private fun renderModuleState(modState: android.widget.TextView?, lspInstalled: Boolean) {
         if (modState == null) return
         val pkgs = try { SatMirrorServer.onlineModulePackages() } catch (_: Throwable) { emptyList() }
         when {
@@ -4592,8 +4637,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 modState.text = "模块状态：正常 · 已接入 ${pkgs.distinct().size} 个进程（$list）；isMock 隐藏与卫星数据同步已生效"
                 modState.setTextColor(ContextCompat.getColor(this, R.color.ok))
             }
-            lsp != null -> {
-                modState.text = "模块状态：待接入 · 已检测到 LSPosed 管理器，但没有目标应用接入。请在 LSPosed 启用「GNSS Link」并勾选地图 / 导航 / GPS Test，然后强行停止并重新打开该应用（升级模块后必须重启目标应用才会加载新模块）。"
+            lspInstalled -> {
+                modState.text = "模块状态：待接入 · 已检测到 LSPosed，但还没有目标应用接入。请在 LSPosed 中启用「GNSS Link」并勾选地图 / 导航 / GPS Test，然后强行停止并重新打开该应用（升级模块后必须重启目标应用才会加载新模块）。"
                 modState.setTextColor(ContextCompat.getColor(this, R.color.warn))
             }
             else -> {
@@ -4624,7 +4669,11 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
     private fun openLsposedManager() {
         val p = lsposedPackage()
         if (p == null) {
-            toast("未检测到 LSPosed 管理器；设备装有 LSPosed 时可在管理器中启用「GNSS Link」模块并勾选作用域")
+            if (lspRootDetected) {
+                toast("LSPosed 已安装但管理器被隐藏/改名，无法直接打开；请从 LSPosed 通知或隐藏后的管理器图标进入，启用「GNSS Link」并勾选作用域")
+            } else {
+                toast("未检测到 LSPosed 管理器；设备装有 LSPosed 时可在管理器中启用「GNSS Link」模块并勾选作用域")
+            }
             return
         }
         try {
