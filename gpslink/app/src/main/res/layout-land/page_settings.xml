@@ -91,11 +91,26 @@
             </LinearLayout>
             <LinearLayout android:tag="group_look" style="@style/GnssCard">
                 <LinearLayout style="@style/GnssSectionRow">
-                    <TextView style="@style/GnssCardTitle" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="自动运行" app:drawableStartCompat="@drawable/ic_c_power" android:drawablePadding="8dp" />
-                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/autostart" android:layout_width="wrap_content" android:layout_height="wrap_content" android:minHeight="@dimen/touch_min" android:minWidth="@dimen/touch_min" android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="开机自启" app:drawableStartCompat="@drawable/ic_c_power" android:drawablePadding="8dp" />
+                        <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="设备开机后自动运行（按下方「自动运行角色」开始接收或发送），适合每次断电的车机" />
+                    </LinearLayout>
+                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/autostart" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="10dp" android:minHeight="@dimen/touch_min" android:minWidth="@dimen/touch_min" android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
                 </LinearLayout>
-                <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="按上次使用的角色与参数自动运行，适合车机等每次都会断电的设备。" />
-                <TextView android:id="@+id/autostart_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/brand" />
+                <LinearLayout style="@style/GnssSectionRow" android:layout_marginTop="10dp">
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <TextView style="@style/GnssCardTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="启动 App 后自动运行" app:drawableStartCompat="@drawable/ic_c_power" android:drawablePadding="8dp" />
+                        <TextView style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:text="打开本应用后自动开始，不用再手动点主按钮（与开机自启相互独立）" />
+                    </LinearLayout>
+                    <androidx.appcompat.widget.SwitchCompat android:id="@+id/autolaunch" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginLeft="10dp" android:minHeight="@dimen/touch_min" android:minWidth="@dimen/touch_min" android:thumb="@drawable/switch_thumb" android:track="@drawable/switch_track" />
+                </LinearLayout>
+                <TextView style="@style/GnssLabel" android:text="自动运行角色" />
+                <RadioGroup android:id="@+id/auto_role" android:layout_width="match_parent" android:layout_height="@dimen/seg_height" android:background="@drawable/bg_segment" android:orientation="horizontal" android:padding="4dp">
+                    <RadioButton android:id="@+id/auto_role_receive" style="@style/GnssSeg" android:checked="true" android:text="自动开始接收" />
+                    <RadioButton android:id="@+id/auto_role_send" style="@style/GnssSeg" android:text="自动开始发送" />
+                </RadioGroup>
+                <TextView android:id="@+id/autostart_hint" style="@style/GnssHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textColor="@color/brand" />
+
             </LinearLayout>
             <TextView android:id="@+id/group_data" style="@style/GnssGroupTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="数据记录" app:drawableStartCompat="@drawable/ic_c_route" android:drawablePadding="8dp" />
             <LinearLayout android:tag="group_data" style="@style/GnssCard">

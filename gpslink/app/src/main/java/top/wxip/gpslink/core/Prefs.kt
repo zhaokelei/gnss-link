@@ -15,6 +15,8 @@ object Prefs {
     private const val K_USE_BT = "use_bt"
     private const val K_BT_MAC = "bt_mac"
     private const val K_AUTO_START = "auto_start"
+    private const val K_AUTO_LAUNCH = "auto_launch"
+    private const val K_AUTO_ROLE = "auto_role"
     private const val K_LAST_ROLE = "last_role"
     private const val K_TRACK_ENABLED = "track_enabled"
     private const val K_NMEA_ENABLED = "nmea_enabled"
@@ -194,6 +196,36 @@ object Prefs {
     fun loadAutoStart(ctx: Context): Boolean =
         ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
             .getBoolean(K_AUTO_START, false)
+
+    /** 启动 App 后自动运行（独立于开机自启） */
+    fun saveAutoLaunch(ctx: Context, enabled: Boolean) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putBoolean(K_AUTO_LAUNCH, enabled)
+            .apply()
+    }
+
+    fun loadAutoLaunch(ctx: Context): Boolean =
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+            .getBoolean(K_AUTO_LAUNCH, false)
+
+    /** 自动运行角色：receiver=自动开始接收，sender=自动开始发送（开机自启与启动后自动运行共用） */
+    fun saveAutoRole(ctx: Context, role: String) {
+        ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit()
+            .putString(K_AUTO_ROLE, if (role == "sender") "sender" else "receiver")
+            .apply()
+    }
+
+    fun loadAutoRole(ctx: Context): String {
+        val sp = ctx.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val v = sp.getString(K_AUTO_ROLE, "") ?: ""
+        if (v == "receiver" || v == "sender") return v
+        // 旧版本没有显式设置：按上次使用的角色兜底，再退回接收
+        return when (sp.getString(K_LAST_ROLE, "")) {
+            "SENDER" -> "sender"
+            "RECEIVER" -> "receiver"
+            else -> "receiver"
+        }
+    }
 
     /** 最近一次运行的角色，供开机自启使用 */
     fun saveLastRole(ctx: Context, role: String) {

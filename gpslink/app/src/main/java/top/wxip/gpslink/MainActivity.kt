@@ -228,6 +228,10 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         showPage(savedInstanceState?.getString(KEY_PAGE) ?: uiPage)
         // 首次打开主动申请定位权限；拒绝了也能正常浏览界面，只显示引导条
         maybeRequestLocationOnFirstLaunch()
+        // 启动 App 后自动运行（独立开关）：只冷启动触发一次，等界面配置加载完再启动
+        if (savedInstanceState == null && Prefs.loadAutoLaunch(this)) {
+            uiHandler.postDelayed({ if (!isFinishing && !isDestroyed) maybeAutoStartOnLaunch() }, 800L)
+        }
         // 每 5 次冷启动弹出一次作者赞赏码（用户可跳过；只在真正冷启动时计数，主题切换 recreate 不重复计）
         if (savedInstanceState == null) {
             val launches = Prefs.bumpLaunchCount(this)
@@ -355,7 +359,26 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                 "autostart" -> {
                     val on = data.optBoolean("enabled")
                     Prefs.saveAutoStart(this, on)
-                    LinkBus.log(if (on) "已开启开机自动运行" else "已关闭开机自动运行")
+                    val roleTxt = autoRoleText()
+                    LinkBus.log(if (on) "已开启开机自启：设备开机后自动开始$roleTxt" else "已关闭开机自启")
+                    renderAutoRunHint()
+                    publishConfig()
+                }
+                "autolaunch" -> {
+                    val on = data.optBoolean("enabled")
+                    Prefs.saveAutoLaunch(this, on)
+                    val roleTxt = autoRoleText()
+                    LinkBus.log(if (on) "已开启启动后自动运行：打开 App 后自动开始$roleTxt" else "已关闭启动后自动运行")
+                    renderAutoRunHint()
+                    publishConfig()
+                }
+                "auto-role" -> {
+                    val role = if (data.optString("value") == "sender") "sender" else "receiver"
+                    Prefs.saveAutoRole(this, role)
+                    val roleTxt = if (role == "receiver") "接收" else "发送"
+                    LinkBus.log("自动运行角色已设为：自动开始$roleTxt（开机自启 / 启动 App 后自动运行共用）")
+                    toast("自动运行角色：自动开始$roleTxt")
+                    renderAutoRunHint()
                     publishConfig()
                 }
                 "copy" -> copyText(data.optString("text"))
@@ -565,6 +588,15 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         findViewById<Button>(R.id.btn_overlay).setOnClickListener { act("overlay-permission") }
         findViewById<SwitchCompat>(R.id.autostart).setOnCheckedChangeListener { _, on ->
             if (!uiBinding) act("autostart", JSONObject().put("enabled", on))
+        }
+        findViewById<SwitchCompat>(R.id.autolaunch)?.setOnCheckedChangeListener { _, on ->
+            if (!uiBinding) act("autolaunch", JSONObject().put("enabled", on))
+        }
+        findViewById<RadioGroup>(R.id.auto_role)?.setOnCheckedChangeListener { _, id ->
+            if (!uiBinding) act(
+                "auto-role",
+                JSONObject().put("value", if (id == R.id.auto_role_send) "sender" else "receiver")
+            )
         }
         findViewById<SwitchCompat>(R.id.track_toggle).setOnCheckedChangeListener { _, on ->
             if (!uiBinding) act("track-toggle", JSONObject().put("enabled", on))
@@ -2317,6 +2349,50 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         }
     }
 
+    // ---------------------------------------------------------------- 自动运行（开机自启 / 启动 App 后自动）
+
+    /** 自动运行角色文案：接收 / 发送 */
+    private fun autoRoleText(): String = if (Prefs.loadAutoRole(this) == "sender") "发送" else "接收"
+
+    /** 刷新设置页「自动运行」卡片的当前配置摘要 */
+    private fun renderAutoRunHint() {
+        val v = findViewById<TextView>(R.id.autostart_hint) ?: return
+        val boot = if (Prefs.loadAutoStart(this)) "已开启" else "关闭"
+        val launch = if (Prefs.loadAutoLaunch(this)) "已开启" else "关闭"
+        val role = if (Prefs.loadAutoRole(this) == "sender") "自动开始发送" else "自动开始接收"
+        v.text = "当前设置：开机自启 $boot · 启动 App 后自动运行 $launch · 自动运行角色：$role。" +
+            "自动运行使用已保存的连接参数（端口 / 房间码 / 传输方式）；Android 14+ 开机自启需把定位权限设为「始终允许」。"
+    }
+
+    /**
+     * 启动 App 后自动运行：冷启动进入首页后按「自动运行角色」自动调用 start(role)。
+     * 已在运行 / 缺定位权限 / 接收端缺模拟位置授权 / RFCOMM 未选蓝牙设备时只写日志并提示，不强行启动。
+     */
+    private fun maybeAutoStartOnLaunch() {
+        if (!Prefs.loadAutoLaunch(this)) return
+        if (LinkBus.status.running) return
+        val role = Prefs.loadAutoRole(this)
+        val isReceiver = role == "receiver"
+        val what = if (isReceiver) "接收" else "发送"
+        if (!hasLocationPermission()) {
+            LinkBus.log("启动后自动开始${what}已跳过：缺少定位权限")
+            toast("自动开始${what}已跳过：请先授予定位权限")
+            return
+        }
+        if (isReceiver && !mockAccessOk()) {
+            LinkBus.log("启动后自动开始接收已跳过：模拟位置授权未就绪")
+            toast("自动开始接收已跳过：请先授予模拟位置权限或启用 Root 注入")
+            return
+        }
+        if (!isReceiver && Prefs.loadLink(this) == "rfcomm" && btMac.isBlank()) {
+            LinkBus.log("启动后自动开始发送已跳过：未选择蓝牙接收设备")
+            toast("自动开始发送已跳过：请先在连接页选择蓝牙设备")
+            return
+        }
+        LinkBus.log("启动后自动开始${what}（设置：启动 App 后自动运行 · 自动开始${what}）")
+        start(role)
+    }
+
     /** 设置页「上次发送端」文案：只在内容变化时更新，避免 10Hz 状态流里反复写控件 */
     private fun renderAutoReconnect(force: Boolean = false) {
         val last = Prefs.loadLastSender(this)
@@ -2607,6 +2683,11 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
                     if (uiRole == "receiver") R.id.role_receive else R.id.role_send
                 )
                 setSwitch(R.id.autostart, d.optBoolean("autoStart"))
+                setSwitch(R.id.autolaunch, d.optBoolean("autoLaunch", false))
+                findViewById<RadioGroup>(R.id.auto_role)?.check(
+                    if (d.optString("autoRole", "receiver") == "sender") R.id.auto_role_send else R.id.auto_role_receive
+                )
+                renderAutoRunHint()
                 setSwitch(R.id.track_toggle, d.optBoolean("trackEnabled"))
                 setSwitch(R.id.nmea, d.optBoolean("nmeaEnabled"))
                 setSwitch(R.id.auto_reconnect, d.optBoolean("autoReconnect", true))
@@ -2962,6 +3043,8 @@ class MainActivity : AppCompatActivity(), LinkBus.Observer {
         emit("init", JSONObject().put("sid", cfg.sid).put("port", cfg.port).put("host", cfg.host)
             .put("useBt", useBt).put("link", Prefs.loadLink(this)).put("intervalMs", cfg.intervalMs).put("injectMs", Prefs.loadInject(this))
             .put("autoStart", Prefs.loadAutoStart(this))
+            .put("autoLaunch", Prefs.loadAutoLaunch(this))
+            .put("autoRole", Prefs.loadAutoRole(this))
             .put("trackEnabled", Prefs.loadTrackEnabled(this))
             .put("nmeaEnabled", Prefs.loadNmeaEnabled(this))
             .put("nmeaPort", Prefs.loadNmeaPort(this))

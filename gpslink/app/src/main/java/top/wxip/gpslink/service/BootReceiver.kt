@@ -9,18 +9,16 @@ import android.os.Build
 import androidx.core.content.ContextCompat
 import top.wxip.gpslink.core.LinkBus
 import top.wxip.gpslink.core.Prefs
-import top.wxip.gpslink.core.Role
 
 /**
  * 开机自启。
  *
  * 车机/平板熄火断电后整机重启，用户不会每次手动点「开始接收」，
- * 所以开机按上次的角色和参数把服务拉起来。
+ * 所以开机按「自动运行角色」设置（自动开始接收 / 自动开始发送）把服务拉起来。
  *
  * 触发条件全部满足才启动：
- *  1. 设置里打开了「开机自动运行」；
- *  2. 上次用过发送或接收（否则不知道该起哪个）；
- *  3. 定位权限还在（用户可能在设置里撤销过）。
+ *  1. 设置里打开了「开机自启」；
+ *  2. 定位权限还在（用户可能在设置里撤销过）。
  *
  * 从 BOOT_COMPLETED 启动 location 类型前台服务属于系统豁免场景，
  * Android 14 的 FGS 后台启动限制不适用，但服务自己仍需先 startForeground。
@@ -46,19 +44,22 @@ class BootReceiver : BroadcastReceiver() {
         }
 
         val cfg = Prefs.loadSend(context)
-        val useBt = Prefs.loadUseBt(context)
+        val autoRole = Prefs.loadAutoRole(context)
         try {
-            when (Prefs.loadLastRole(context)) {
-                Role.RECEIVER.name -> ReceiveService.start(
+            when (autoRole) {
+                "receiver" -> ReceiveService.start(
                     context, cfg.port, cfg.sid, Prefs.loadInject(context), Prefs.loadLink(context)
                 )
-                Role.SENDER.name -> SendService.start(
+                "sender" -> SendService.start(
                     context, cfg.host, cfg.port, cfg.sid, cfg.intervalMs,
                     Prefs.loadLink(context), Prefs.loadBtMac(context)
                 )
                 else -> return
             }
-            LinkBus.log("开机自启：已按上次角色启动")
+            LinkBus.log(
+                if (autoRole == "receiver") "开机自启：已自动开始接收（按自动运行角色设置）"
+                else "开机自启：已自动开始发送（按自动运行角色设置）"
+            )
         } catch (t: Throwable) {
             LinkBus.log("开机自启失败：${t.message}")
         }
